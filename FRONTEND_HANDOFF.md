@@ -6,7 +6,7 @@ that introduced them; **nothing in an earlier section is removed when a later pa
 endpoints keep working).
 
 > **Deploy order:** the new endpoints need these EF migrations applied to the database first:
-> `InstagramUniqueActiveOnly`, `TelegramChatLinkPerBot`, `MakeConversationIdRequired`, `AddContactProfileFields`, `AddMessageActions`, `AddPendingAttachments`, `AddSmsAccounts`
+> `InstagramUniqueActiveOnly`, `TelegramChatLinkPerBot`, `MakeConversationIdRequired`, `AddContactProfileFields`, `AddMessageActions`, `AddPendingAttachments`, `AddSmsAccounts`, `AddInboundEmail`
 > (plus whatever later parts add - see the section "Migrations" at the bottom).
 
 ---
@@ -145,6 +145,7 @@ is still emitted for every stored message. Richer events arrive with Part H.
 | `AddMessageActions` | `communications.buttonsJson`, `conversations.isBlocked*`, `message_reports` table |
 | `AddPendingAttachments` | `pending_attachments` table, `message_attachments.linkUrl/linkTitle` |
 | `AddSmsAccounts` | `sms_accounts` table |
+| `AddInboundEmail` | mailbox sync cursor columns, email subject/html/Message-ID on communications |
 
 ## 6. Part D - message actions
 
@@ -277,3 +278,10 @@ Photos, videos, files, voice notes, audio and stickers from Telegram, WhatsApp a
 - Then send with the unified `POST /conversations/{id}/messages { text }`. SMS: max 1000 chars (`sms_too_long`), no attachments/replies/reactions (`channel_feature_not_supported`).
 - Status: `Queued -> Sent -> Delivered | Failed` (`MessageUpdated` event when the gateway reports). Inbound SMS is not available (no documented gateway webhook).
 - Migration: `AddSmsAccounts`. Provider details and open questions: `docs/SMS_PROVIDERS.md`.
+
+## 9. Part G - inbound email
+
+- Mail from connected Gmail/Outlook mailboxes appears as `Email` conversations (one per correspondent address) with `direction: "Inbound"`. `MessageDto.subject` and `MessageDto.htmlBody` (already **sanitized** - render it directly, preferably in a sandboxed container; fall back to `content` when `htmlBody` is null). `content` is `"subject\n\nplain text"`. Attachments arrive as normal `attachments[]`. `replyTo` is set when the mail answers an earlier one.
+- Sync health: `GET /email/sync/status` -> `[{ connectionId, provider, syncedAt, error }]`; `error` = `null | reconnect_required | provider_unavailable | rate_limited | provider_error` - show a "reconnect your mailbox" banner for `reconnect_required`. `POST /email/sync` (Owner/Admin) = "check mail now".
+- Polling every 2 min when the server runs with `EMAIL_SYNC_ENABLED=true`. Setup notes: `docs/EMAIL_SYNC.md`. Mailboxes connected before inbound scopes were requested need a reconnect.
+- Migration: `AddInboundEmail` (`oauth_connections` sync columns, `communications.subject/htmlBody/internetMessageId`).

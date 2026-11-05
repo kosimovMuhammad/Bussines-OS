@@ -87,7 +87,10 @@ public record MessageDto(
     DateTime? DeliveredAt,
     DateTime? ReadAt,
     // Inline-keyboard buttons (Telegram): rows of { text, url?, callbackData? }.
-    IReadOnlyList<IReadOnlyList<MessageButtonDto>>? Buttons = null);
+    IReadOnlyList<IReadOnlyList<MessageButtonDto>>? Buttons = null,
+    // Email: subject and the sanitized HTML body (render HTML when present, else content). Content is "subject\n\nplain text".
+    string? Subject = null,
+    string? HtmlBody = null);
 
 public record MessageButtonDto(string Text, string? Url, string? CallbackData);
 

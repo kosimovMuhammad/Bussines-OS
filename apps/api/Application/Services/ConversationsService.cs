@@ -440,7 +440,8 @@ public class ConversationsService(IAppDbContext db, IFileStorageService storage,
             m.SenderUserId, SenderOf(m), m.SenderExternalId, reply, m.ForwardedFromCommunicationId,
             reactions, attachments, m.EditedAt is not null && !deleted, m.EditedAt, deleted, m.DeletedAt,
             m.IsPinned && !deleted, m.PinnedAt, m.DeliveredAt, m.ReadAt,
-            deleted ? null : ParseButtons(m.ButtonsJson));
+            deleted ? null : ParseButtons(m.ButtonsJson),
+            deleted ? null : m.Subject, deleted ? null : m.HtmlBody);
     }
 
     private static IReadOnlyList<IReadOnlyList<MessageButtonDto>>? ParseButtons(string? json)

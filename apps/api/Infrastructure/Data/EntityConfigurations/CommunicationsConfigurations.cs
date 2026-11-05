@@ -22,6 +22,7 @@ public class CommunicationConfiguration : IEntityTypeConfiguration<Communication
 
         builder.Property(cm => cm.AttachmentsJson).HasColumnName("attachments").HasColumnType("jsonb");
         builder.Property(cm => cm.ButtonsJson).HasColumnType("jsonb");
+        builder.HasIndex(cm => new { cm.CompanyId, cm.InternetMessageId });
 
         // Message history must never be deleted as a side effect: a conversation that still has
         // messages cannot be deleted. Conversations are ARCHIVED (IsArchived); a hard delete, if ever

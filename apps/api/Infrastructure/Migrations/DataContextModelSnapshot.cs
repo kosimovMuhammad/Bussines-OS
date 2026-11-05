@@ -759,6 +759,14 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("forwardedFromCommunicationId");
 
+                    b.Property<string>("HtmlBody")
+                        .HasColumnType("text")
+                        .HasColumnName("htmlBody");
+
+                    b.Property<string>("InternetMessageId")
+                        .HasColumnType("text")
+                        .HasColumnName("internetMessageId");
+
                     b.Property<bool>("IsPinned")
                         .HasColumnType("boolean")
                         .HasColumnName("isPinned");
@@ -795,6 +803,10 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("status");
 
+                    b.Property<string>("Subject")
+                        .HasColumnType("text")
+                        .HasColumnName("subject");
+
                     b.Property<DateTime>("Timestamp")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("timestamp");
@@ -818,6 +830,8 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.HasIndex("SenderUserId");
 
                     b.HasIndex("CompanyId", "ContactId");
+
+                    b.HasIndex("CompanyId", "InternetMessageId");
 
                     b.HasIndex("ConversationId", "Timestamp", "Id")
                         .IsDescending(false, true, true);
@@ -2400,6 +2414,18 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("createdAt");
+
+                    b.Property<string>("EmailSyncCursor")
+                        .HasColumnType("text")
+                        .HasColumnName("emailSyncCursor");
+
+                    b.Property<string>("EmailSyncError")
+                        .HasColumnType("text")
+                        .HasColumnName("emailSyncError");
+
+                    b.Property<DateTime?>("EmailSyncedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("emailSyncedAt");
 
                     b.Property<string>("EncryptedAccessToken")
                         .IsRequired()

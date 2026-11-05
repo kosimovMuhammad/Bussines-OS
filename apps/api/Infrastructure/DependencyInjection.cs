@@ -81,6 +81,8 @@ public static class DependencyInjection
         services.AddHttpClient();
         services.AddSingleton<IRemoteImageDownloader, RemoteImageDownloader>();
         services.AddSingleton<IAudioTranscoder, FfmpegAudioTranscoder>();
+        services.AddSingleton<IEmailInboxClient, BusinessOS.Infrastructure.Email.GmailInboxClient>();
+        services.AddSingleton<IEmailInboxClient, BusinessOS.Infrastructure.Email.OutlookInboxClient>();
         services.AddSingleton<ISmsProviderClient, BusinessOS.Infrastructure.Sms.OsonSmsClient>();
         services.AddSingleton<ISmsProviderClient, BusinessOS.Infrastructure.Sms.SmsToClient>();
         services.AddSingleton<IStickerImageFactory, BusinessOS.Infrastructure.Stickers.StickerArtist>();
@@ -110,6 +112,7 @@ public static class DependencyInjection
         services.AddHostedService<WorkflowSchedulerHostedService>();
         services.AddHostedService<InstagramTokenRefreshHostedService>();
         services.AddHostedService<ProfileRefreshHostedService>();
+        services.AddHostedService<EmailSyncHostedService>();
         services.AddHostedService<StickerSeedHostedService>();
         services.AddHostedService<WhatsAppTokenRefreshHostedService>();
         services.AddHostedService<SubscriptionInvoicingHostedService>();
