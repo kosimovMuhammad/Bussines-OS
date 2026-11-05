@@ -104,7 +104,11 @@ public class InstagramAccountConfiguration : IEntityTypeConfiguration<InstagramA
         // An Instagram Business Account ID is globally unique on Meta's side - same reasoning
         // as WhatsAppAccount.PhoneNumberId and TelegramAccount.BotUsername, so two companies
         // can never both "own" the same Instagram account.
-        builder.HasIndex(i => i.InstagramBusinessAccountId).IsUnique();
+        // Unique among ACTIVE accounts only: an inactive row (token expired, disconnected) must not block
+        // the same Instagram account from being connected again - here or in another company.
+        builder.HasIndex(i => i.InstagramBusinessAccountId)
+            .IsUnique()
+            .HasFilter("\"isActive\" = true");
         builder.HasIndex(i => i.AppScopedUserId);
     }
 }

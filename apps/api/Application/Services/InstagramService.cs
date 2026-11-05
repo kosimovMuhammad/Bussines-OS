@@ -59,7 +59,7 @@ public class InstagramService(
 
     public async Task<bool> HandleDeauthorizeAsync(string instagramUserId, CancellationToken cancellationToken = default)
     {
-        var account = await db.InstagramAccounts.FirstOrDefaultAsync(a => a.InstagramBusinessAccountId == instagramUserId || a.AppScopedUserId == instagramUserId, cancellationToken);
+        var account = await db.InstagramAccounts.IgnoreQueryFilters().OrderByDescending(a => a.IsActive).FirstOrDefaultAsync(a => a.InstagramBusinessAccountId == instagramUserId || a.AppScopedUserId == instagramUserId, cancellationToken);
         if (account is null)
         {
             logger.LogWarning("Instagram deauthorize: no connected account matches user_id {UserId}", instagramUserId);
@@ -74,7 +74,7 @@ public class InstagramService(
 
     public async Task<bool> HandleDataDeletionAsync(string instagramUserId, CancellationToken cancellationToken = default)
     {
-        var account = await db.InstagramAccounts.FirstOrDefaultAsync(a => a.InstagramBusinessAccountId == instagramUserId || a.AppScopedUserId == instagramUserId, cancellationToken);
+        var account = await db.InstagramAccounts.IgnoreQueryFilters().OrderByDescending(a => a.IsActive).FirstOrDefaultAsync(a => a.InstagramBusinessAccountId == instagramUserId || a.AppScopedUserId == instagramUserId, cancellationToken);
         if (account is null)
         {
             logger.LogWarning("Instagram data deletion: no connected account matches user_id {UserId}", instagramUserId);
@@ -135,6 +135,17 @@ public class InstagramService(
 
         if (account is null)
         {
+            // Only an ACTIVE connection in ANOTHER company blocks this one. Inactive rows (token expired,
+            // disconnected) never do - the unique index is on active rows only. IgnoreQueryFilters because
+            // the tenant filter would hide the other company; the predicate is explicit instead.
+            var elsewhere = await db.InstagramAccounts.IgnoreQueryFilters()
+                .AnyAsync(a => a.CompanyId != companyId && a.IsActive
+                    && (a.InstagramBusinessAccountId == igUserId || a.InstagramBusinessAccountId == accountInfo.Id), cancellationToken);
+            if (elsewhere)
+            {
+                throw ConnectedElsewhere();
+            }
+
             account = new InstagramAccount { CompanyId = companyId };
             db.InstagramAccounts.Add(account);
         }
@@ -169,11 +180,14 @@ public class InstagramService(
         {
             // instagramBusinessAccountId is unique across all companies - an Instagram Business
             // Account can only ever belong to one company, so this is a real conflict, not a bug.
-            throw new ConflictException("This Instagram account is already connected to another company.");
+            throw ConnectedElsewhere();
         }
 
         return account;
     }
+
+    private static CodedAppException ConnectedElsewhere() =>
+        new("instagram_account_already_connected", "This Instagram account is currently connected to another workspace. Disconnect it there first.", 409);
 
     public async Task SendAsync(string companyId, SendInstagramMessageRequest request, CancellationToken cancellationToken = default)
     {

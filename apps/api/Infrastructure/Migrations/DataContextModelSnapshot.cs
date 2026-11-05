@@ -1622,7 +1622,8 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.HasIndex("CompanyId");
 
                     b.HasIndex("InstagramBusinessAccountId")
-                        .IsUnique();
+                        .IsUnique()
+                        .HasFilter("\"isActive\" = true");
 
                     b.ToTable("instagram_accounts", (string)null);
                 });

@@ -69,3 +69,12 @@ public class LimitExceededException(string metricKey, int limit, int current)
     public int Limit { get; } = limit;
     public int Current { get; } = current;
 }
+
+// A failure with a STABLE machine-readable Code the frontend maps to its own translated text (same
+// wire shape as WhatsAppOnboardingException: { statusCode, error, message: { code, message } }).
+// Message is a safe English fallback; internal exception text is never put in it.
+public class CodedAppException(string code, string message, int statusCode = 422) : Exception(message)
+{
+    public string Code { get; } = code;
+    public int StatusCode { get; } = statusCode;
+}

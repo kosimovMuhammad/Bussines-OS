@@ -35,6 +35,7 @@ public class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Exception
             SendRejectedException sr => (422, "Unprocessable Entity", (object)sr.Message),
             ServiceUnavailableException su => (503, "Service Unavailable", (object)su.Message),
             WhatsAppOnboardingException wo => (wo.StatusCode, StatusTitle(wo.StatusCode), (object)new { code = wo.Code, message = wo.Message }),
+            CodedAppException ca => (ca.StatusCode, StatusTitle(ca.StatusCode), (object)new { code = ca.Code, message = ca.Message }),
             ExternalServiceException es => (502, "Bad Gateway", (object)es.Message),
             _ => (500, "Internal Server Error", (object)"An unexpected error occurred"),
         };
@@ -57,9 +58,12 @@ public class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Exception
     private static string StatusTitle(int status) => status switch
     {
         400 => "Bad Request",
+        403 => "Forbidden",
+        404 => "Not Found",
         401 => "Unauthorized",
         409 => "Conflict",
         422 => "Unprocessable Entity",
+        429 => "Too Many Requests",
         503 => "Service Unavailable",
         _ => "Bad Gateway",
     };
