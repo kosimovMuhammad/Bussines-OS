@@ -285,3 +285,34 @@ Photos, videos, files, voice notes, audio and stickers from Telegram, WhatsApp a
 - Sync health: `GET /email/sync/status` -> `[{ connectionId, provider, syncedAt, error }]`; `error` = `null | reconnect_required | provider_unavailable | rate_limited | provider_error` - show a "reconnect your mailbox" banner for `reconnect_required`. `POST /email/sync` (Owner/Admin) = "check mail now".
 - Polling every 2 min when the server runs with `EMAIL_SYNC_ENABLED=true`. Setup notes: `docs/EMAIL_SYNC.md`. Mailboxes connected before inbound scopes were requested need a reconnect.
 - Migration: `AddInboundEmail` (`oauth_connections` sync columns, `communications.subject/htmlBody/internetMessageId`).
+
+## 10. Part H - real-time (SignalR hub `/hubs/messaging`)
+
+Connect with the JWT as `?access_token=`. Events are delivered to the **people who may see the conversation** (unlinked chat -> Owner/Admin; contact with a branch -> Owners + that branch; otherwise everybody in the company). Payloads are the same for every viewer (`reactedByMe` is always false - derive it from `userIds`; unread counters are personal, see `UnreadCountsChanged`).
+
+### Server -> client events
+| event | payload | when |
+|---|---|---|
+| `MessageCreated` | `MessageDto` | any new message: inbound (all channels, incl. email), sent from the CRM (unified **and** the old send endpoints), notes, forwards |
+| `MessageUpdated` | `MessageDto` | customer or CRM edit, delivery status change (SMS delivered/failed) |
+| `MessageDeleted` | `MessageDto` (placeholder, `isDeleted: true`) | deleted for everyone / customer unsent |
+| `ReactionChanged` | `{ conversationId, messageId, reactions[] }` | reaction added/removed by anyone |
+| `MessagePinned` | `{ conversationId, messageId, isPinned, pinnedAt, pinnedByUserId, message }` | |
+| `ConversationUpdated` | `ConversationUpdateDto` = `{ conversationId, channel, contactId, displayName, username, avatarUrl, isVerified, lastMessageId, lastMessagePreview, lastMessageAt, lastMessageDirection, lastMessageStatus, isArchived, isBlocked, assignedUserId }` | after every new message; archive/assign/block changes |
+| `UnreadCountsChanged` | to **everyone with access**: `{ conversationId, channel }` (a customer message arrived - refetch `GET /conversations/unread-counts`); to **the reader's own tabs**: `{ conversationId, channel, unreadCount }` after they read | |
+| `ContactProfileUpdated` | `ConversationUpdateDto` | the name/avatar/verified badge was fetched or refreshed |
+| `Typing` | `{ conversationId, userId, userName, at }` | only to others who have that chat open (joined) |
+| `ReadReceipt` | `{ conversationId, userId, lastReadMessageId, readAt }` | only to people who have that chat open |
+| `newCommunication` | legacy `CommunicationDto` | still emitted, kept for old clients |
+
+### Client -> server methods (`connection.invoke(...)`)
+| method | returns | notes |
+|---|---|---|
+| `JoinConversation(conversationId)` | `bool` | call when a chat is opened; `false` = no such conversation / not visible (same answer for both). Needed for `Typing` and `ReadReceipt` |
+| `LeaveConversation(conversationId)` | - | call when the chat is closed |
+| `Typing(conversationId)` | - | send at most every ~3 s while the user types; ignored unless joined |
+| `MarkRead(conversationId, messageId?)` | `ConversationReadResultDto \| null` | same as `POST /conversations/{id}/read`; `null` = not visible |
+
+Reconnects drop group membership: call `JoinConversation` again for the open chat after `onreconnected`.
+
+Scale-out: set `REDIS_CONNECTION_STRING` on every API instance (Redis backplane; off by default). `docker-compose.yml` has a Redis service.

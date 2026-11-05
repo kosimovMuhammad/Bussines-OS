@@ -105,6 +105,10 @@ public class WhatsAppService(
             db.Communications.Add(communication);
             await db.SaveChangesAsync(cancellationToken);
             await notifier.NotifyNewCommunicationAsync(companyId, contact.BranchId, CommunicationDtoMapper.ToDto(communication, contact), cancellationToken);
+            if (events is not null)
+            {
+                await events.MessageAsync("MessageCreated", companyId, communication.Id, cancellationToken);
+            }
             logger.LogInformation(ex, "WhatsApp send failed: contactId={ContactId} to={To}", contact.Id, MaskPhone(to));
             throw ex is ExternalServiceException ese
                 ? ExternalSendErrorMapper.Map("WhatsApp", ese)
@@ -114,6 +118,10 @@ public class WhatsAppService(
         db.Communications.Add(communication);
         await db.SaveChangesAsync(cancellationToken);
         await notifier.NotifyNewCommunicationAsync(companyId, contact.BranchId, CommunicationDtoMapper.ToDto(communication, contact), cancellationToken);
+        if (events is not null)
+        {
+            await events.MessageAsync("MessageCreated", companyId, communication.Id, cancellationToken);
+        }
     }
 
     // Phones are stored free-form (+992/992/00992/local variants), so exact SQL equality misses

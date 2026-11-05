@@ -21,6 +21,9 @@ public interface IChatEventPublisher
 
     // name: ConversationUpdated | ContactProfileUpdated | UnreadCountsChanged ...
     Task ConversationAsync(string name, string companyId, string conversationId, object payload, CancellationToken cancellationToken = default);
+
+    // The other party's name / avatar / badge changed (profile refresh): event ContactProfileUpdated.
+    Task ProfileUpdatedAsync(string companyId, string conversationId, CancellationToken cancellationToken = default);
 }
 
 public class ChatEventPublisher(IAppDbContext db, IFileStorageService storage, IRealtimeNotifier notifier, ILogger<ChatEventPublisher> logger) : IChatEventPublisher
@@ -56,6 +59,16 @@ public class ChatEventPublisher(IAppDbContext db, IFileStorageService storage, I
 
             var dto = ConversationsService.MapMessage(message, string.Empty, ConversationsService.DisplayName(conversation, contact), replies, storage);
             await PublishAsync(conversation, contact, name, dto, cancellationToken);
+
+            if (name == "MessageCreated")
+            {
+                await PublishAsync(conversation, contact, "ConversationUpdated", ConversationsService.ToUpdateDto(conversation, contact, conversation.LastMessageId == message.Id ? message : null, storage), cancellationToken);
+                if (message.Direction == Domain.Enums.CommunicationDirection.Inbound)
+                {
+                    // Personal counters differ per user: tell clients to refresh (GET /conversations/unread-counts).
+                    await PublishAsync(conversation, contact, "UnreadCountsChanged", new { conversationId = conversation.Id, channel = conversation.Channel.ToString() }, cancellationToken);
+                }
+            }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -104,6 +117,25 @@ public class ChatEventPublisher(IAppDbContext db, IFileStorageService storage, I
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             logger.LogWarning(ex, "Publishing {Event} for conversation {ConversationId} failed", name, conversationId);
+        }
+    }
+
+    public async Task ProfileUpdatedAsync(string companyId, string conversationId, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            var (conversation, contact) = await LoadAsync(companyId, conversationId, cancellationToken);
+            if (conversation is null)
+            {
+                return;
+            }
+
+            var last = conversation.LastMessageId is null ? null : await db.Communications.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(m => m.Id == conversation.LastMessageId && m.CompanyId == companyId, cancellationToken);
+            await PublishAsync(conversation, contact, "ContactProfileUpdated", ConversationsService.ToUpdateDto(conversation, contact, last, storage), cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Publishing ContactProfileUpdated for conversation {ConversationId} failed", conversationId);
         }
     }
 

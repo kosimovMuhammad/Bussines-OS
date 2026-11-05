@@ -17,6 +17,13 @@ public interface IRealtimeNotifier
     Task NotifyCompanyLevelCommunicationAsync(string companyId, CommunicationDto communication, CancellationToken cancellationToken = default);
 
     Task PublishAsync(ChatEvent chatEvent, CancellationToken cancellationToken = default);
+
+    // To every open connection of ONE user (their other tabs/devices) - e.g. their unread counters changed.
+    Task PublishToUserAsync(string companyId, string userId, string eventName, object payload, CancellationToken cancellationToken = default);
+
+    // To the people who have this conversation OPEN (they joined its group via JoinConversation): typing, read receipts.
+    // excludeConnectionId = the sender's own connection (it already knows).
+    Task PublishToConversationAsync(string companyId, string conversationId, string eventName, object payload, string? excludeConnectionId = null, CancellationToken cancellationToken = default);
 }
 
 // A chat event for the conversation list / open chat (names: MessageCreated, MessageUpdated, MessageDeleted,

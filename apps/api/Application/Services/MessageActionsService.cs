@@ -210,6 +210,7 @@ public class MessageActionsService(
 
         await db.SaveChangesAsync(cancellationToken);
         await PublishAsync(conversation, contact, "MessageCreated", await ToDtoAsync(actor, conversation, communication, cancellationToken), cancellationToken);
+        await PublishAsync(conversation, contact, "ConversationUpdated", ConversationsService.ToUpdateDto(conversation, contact, communication, storage), cancellationToken);
         await NotifyLegacyAsync(conversation, contact, communication, cancellationToken);
         return communication;
     }

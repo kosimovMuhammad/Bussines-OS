@@ -135,6 +135,10 @@ public class TelegramService(
             db.Communications.Add(communication);
             await db.SaveChangesAsync(cancellationToken);
             await notifier.NotifyNewCommunicationAsync(companyId, contact.BranchId, CommunicationDtoMapper.ToDto(communication, contact), cancellationToken);
+            if (events is not null)
+            {
+                await events.MessageAsync("MessageCreated", companyId, communication.Id, cancellationToken);
+            }
             logger.LogInformation(ex, "Telegram send failed: contactId={ContactId} chatId={ChatId}", contact.Id, link.ChatId);
             throw ex is ExternalServiceException ese
                 ? ExternalSendErrorMapper.Map("Telegram", ese)
@@ -144,6 +148,10 @@ public class TelegramService(
         db.Communications.Add(communication);
         await db.SaveChangesAsync(cancellationToken);
         await notifier.NotifyNewCommunicationAsync(companyId, contact.BranchId, CommunicationDtoMapper.ToDto(communication, contact), cancellationToken);
+        if (events is not null)
+        {
+            await events.MessageAsync("MessageCreated", companyId, communication.Id, cancellationToken);
+        }
     }
 
     public Task ProcessWebhookAsync(string webhookSecret, string rawJson, CancellationToken cancellationToken = default) =>

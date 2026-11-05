@@ -15,7 +15,12 @@ namespace BusinessOS.Application.Services;
 // applies contact-branch scoping AND "unlinked chats are Owner/Admin only". A conversation the caller may
 // not see is reported as 404 (not 403) so its existence does not leak. Every query also carries an explicit
 // CompanyId predicate (defence in depth).
-public class ConversationsService(IAppDbContext db, IFileStorageService storage, IUniqueViolationDetector uniqueViolations) : IConversationsService
+public class ConversationsService(
+    IAppDbContext db,
+    IFileStorageService storage,
+    IUniqueViolationDetector uniqueViolations,
+    IRealtimeNotifier? notifier = null,
+    IChatEventPublisher? events = null) : IConversationsService
 {
     private const int DefaultLimit = 30;
     private const int MaxLimit = 100;
@@ -194,6 +199,23 @@ public class ConversationsService(IAppDbContext db, IFileStorageService storage,
 
         var unread = await UnreadMessages(companyId, userId).CountAsync(m => m.ConversationId == conversation.Id, cancellationToken);
         var marker = await db.ConversationReadStates.Where(r => r.ConversationId == conversation.Id && r.UserId == userId).Select(r => r.LastReadMessageId).FirstOrDefaultAsync(cancellationToken);
+        if (notifier is not null)
+        {
+            try
+            {
+                // Who has read up to where (for "seen" ticks) goes to the people who have this chat open; the reader's other
+                // tabs/devices get their new unread counter.
+                await notifier.PublishToConversationAsync(companyId, conversation.Id, "ReadReceipt",
+                    new { conversationId = conversation.Id, userId, lastReadMessageId = marker, readAt = DateTime.UtcNow }, null, cancellationToken);
+                await notifier.PublishToUserAsync(companyId, userId, "UnreadCountsChanged",
+                    new { conversationId = conversation.Id, channel = conversation.Channel.ToString(), unreadCount = unread }, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // realtime is best effort: the read state is already saved
+            }
+        }
+
         return new ConversationReadResultDto(conversation.Id, marker, unread);
     }
 
@@ -235,6 +257,13 @@ public class ConversationsService(IAppDbContext db, IFileStorageService storage,
         }
 
         await db.SaveChangesAsync(cancellationToken);
+        if (events is not null)
+        {
+            var contact = conversation.ContactId is null ? null : await db.Contacts.FirstOrDefaultAsync(c => c.Id == conversation.ContactId && c.CompanyId == companyId, cancellationToken);
+            var last = conversation.LastMessageId is null ? null : await db.Communications.FirstOrDefaultAsync(m => m.Id == conversation.LastMessageId && m.CompanyId == companyId, cancellationToken);
+            await events.ConversationAsync("ConversationUpdated", companyId, conversation.Id, ToUpdateDto(conversation, contact, last, storage), cancellationToken);
+        }
+
         return await GetAsync(companyId, userId, conversationId, cancellationToken);
     }
 
@@ -370,6 +399,12 @@ public class ConversationsService(IAppDbContext db, IFileStorageService storage,
                 windowExpires, c.CreatedAt);
         }).ToList();
     }
+
+    public static ConversationUpdateDto ToUpdateDto(Conversation c, Contact? contact, Communication? last, IFileStorageService storage) => new(
+        c.Id, c.Channel.ToString(), c.ContactId, DisplayName(c, contact), c.ExternalUsername,
+        string.IsNullOrEmpty(c.AvatarStorageKey) ? null : storage.GetPresignedDownloadUrl(c.AvatarStorageKey), c.IsVerified,
+        c.LastMessageId, last?.DeletedAt is not null ? null : c.LastMessagePreview, c.LastMessageAt,
+        last?.Direction.ToString(), last?.Status.ToString(), c.IsArchived, c.IsBlocked, c.AssignedUserId);
 
     public static string DisplayName(Conversation c, Contact? contact)
     {

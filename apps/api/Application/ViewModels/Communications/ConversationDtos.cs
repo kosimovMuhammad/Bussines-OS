@@ -199,3 +199,22 @@ public class ReportMessageRequestValidator : AbstractValidator<ReportMessageRequ
 // POST /conversations: start (or reopen) a thread with a contact on a channel that CRM users may open themselves
 // (Sms, Whatsapp, Email, ManualNote). Telegram/Instagram only exist once the customer wrote first (422 customer_must_message_first).
 public record OpenConversationRequest(string ContactId, CommunicationChannel Channel);
+
+// Payload of the ConversationUpdated / ContactProfileUpdated events: the parts of a conversation-list row that are the
+// same for every viewer (no per-user unreadCount - use UnreadCountsChanged / GET /conversations/unread-counts for that).
+public record ConversationUpdateDto(
+    string ConversationId,
+    string Channel,
+    string? ContactId,
+    string DisplayName,
+    string? Username,
+    string? AvatarUrl,
+    bool IsVerified,
+    string? LastMessageId,
+    string? LastMessagePreview,
+    DateTime? LastMessageAt,
+    string? LastMessageDirection,
+    string? LastMessageStatus,
+    bool IsArchived,
+    bool IsBlocked,
+    string? AssignedUserId);

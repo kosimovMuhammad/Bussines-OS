@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BusinessOS.Application.Services;
 
-public class CommunicationsService(IAppDbContext db, IRealtimeNotifier notifier, IUniqueViolationDetector uniqueViolations) : ICommunicationsService
+public class CommunicationsService(IAppDbContext db, IRealtimeNotifier notifier, IUniqueViolationDetector uniqueViolations, IChatEventPublisher? events = null) : ICommunicationsService
 {
     public async Task<IReadOnlyList<CommunicationDto>> ListAsync(string companyId, QueryCommunicationsRequest query, CancellationToken cancellationToken = default)
     {
@@ -74,6 +74,11 @@ public class CommunicationsService(IAppDbContext db, IRealtimeNotifier notifier,
         communication.Contact = contact;
         var dto = CommunicationDtoMapper.ToDto(communication, contact);
         await notifier.NotifyNewCommunicationAsync(companyId, contact.BranchId, dto, cancellationToken);
+        if (events is not null)
+        {
+            await events.MessageAsync("MessageCreated", companyId, communication.Id, cancellationToken);
+        }
+
         return dto;
     }
 

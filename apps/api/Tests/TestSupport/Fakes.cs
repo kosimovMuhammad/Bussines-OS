@@ -174,6 +174,20 @@ public class FakeRealtimeNotifier : IRealtimeNotifier
     public List<CommunicationDto> Notified { get; } = [];
     public List<CommunicationDto> NotifiedCompanyLevel { get; } = [];
     public List<ChatEvent> Events { get; } = [];
+    public List<(string CompanyId, string UserId, string Name, object Payload)> UserEvents { get; } = [];
+    public List<(string CompanyId, string ConversationId, string Name, object Payload, string? Exclude)> ConversationEvents { get; } = [];
+
+    public Task PublishToUserAsync(string companyId, string userId, string eventName, object payload, CancellationToken cancellationToken = default)
+    {
+        UserEvents.Add((companyId, userId, eventName, payload));
+        return Task.CompletedTask;
+    }
+
+    public Task PublishToConversationAsync(string companyId, string conversationId, string eventName, object payload, string? excludeConnectionId = null, CancellationToken cancellationToken = default)
+    {
+        ConversationEvents.Add((companyId, conversationId, eventName, payload, excludeConnectionId));
+        return Task.CompletedTask;
+    }
 
     public Task PublishAsync(ChatEvent chatEvent, CancellationToken cancellationToken = default)
     {

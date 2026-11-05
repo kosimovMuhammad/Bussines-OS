@@ -174,9 +174,11 @@ public class InboundMessageChangesTests
 
         await Instagram(f).ProcessWebhookAsync(IgEvent("\"message\":{\"mid\":\"mid.9\",\"text\":\"hi\"}"));
 
-        var evt = Assert.Single(f.Notifier.Events);
-        Assert.Equal("MessageCreated", evt.Name);
-        Assert.Equal("hi", Assert.IsType<MessageDto>(evt.Payload).Content);
+        // The message itself, the refreshed conversation-list row, and a hint that unread counters moved.
+        Assert.Equal(["MessageCreated", "ConversationUpdated", "UnreadCountsChanged"], f.Notifier.Events.Select(e => e.Name));
+        Assert.Equal("hi", Assert.IsType<MessageDto>(f.Notifier.Events[0].Payload).Content);
+        var row = Assert.IsType<ConversationUpdateDto>(f.Notifier.Events[1].Payload);
+        Assert.Equal(("hi", "Inbound"), (row.LastMessagePreview, row.LastMessageDirection));
     }
 
     // ---------------------------------------------------------------- WhatsApp

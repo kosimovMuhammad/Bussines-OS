@@ -1,40 +1,55 @@
+using BusinessOS.Application.Abstraction;
+using BusinessOS.Application.Services;
+using BusinessOS.Application.ViewModels.Communications;
+using BusinessOS.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace BusinessOS.Infrastructure.Realtime;
 
-// Push-only - no client-callable methods. Group membership is derived directly from the
-// connection's JWT claims (not ICurrentTenantContext/CurrentUserContext - those are AsyncLocal,
-// scoped to a single HTTP request, and don't reliably flow into a long-lived Hub connection's
-// lifetime), mirroring TenantContextMiddleware's claim reads.
+// Chat hub. Group membership is derived from the connection's JWT claims (not ICurrentTenantContext - that is
+// AsyncLocal, scoped to one HTTP request, and does not flow into a long-lived connection).
 //
-// Groups (see IRealtimeNotifier for why): every connection joins "company:{id}:all"; Role.Owner
-// connections also join "company:{id}:owners"; connections with a BranchId also join
-// "company:{id}:branch:{branchId}".
+// Groups every connection joins on connect (see IRealtimeNotifier for why):
+//   company:{id}:all | :owners | :admins | :branch:{branchId} | :user:{userId}
+// plus, on request, company:{id}:conversation:{conversationId} for the chat the user has OPEN.
+//
+// Server -> client events (payloads in FRONTEND_HANDOFF.md): newCommunication (legacy), MessageCreated, MessageUpdated,
+// MessageDeleted, ReactionChanged, MessagePinned, ConversationUpdated, UnreadCountsChanged, ContactProfileUpdated,
+// Typing, ReadReceipt.
+//
+// Client -> server methods: JoinConversation(id), LeaveConversation(id), Typing(id), MarkRead(id, messageId?).
+// Every method re-checks that the caller may see that conversation (same rules as the REST API - IConversationAccess);
+// a conversation the caller cannot see answers exactly like one that does not exist.
 [Authorize]
-public class MessagingHub : Hub
+public class MessagingHub(IServiceScopeFactory scopeFactory) : Hub
 {
+    private const string JoinedKey = "joinedConversations";
+
     public override async Task OnConnectedAsync()
     {
-        var companyId = Context.User?.FindFirst("companyId")?.Value;
-        if (string.IsNullOrEmpty(companyId))
+        var identity = Identify();
+        if (identity is null)
         {
             Context.Abort();
             return;
         }
 
-        var role = Context.User?.FindFirst("role")?.Value;
-        var branchId = Context.User?.FindFirst("branchId")?.Value;
-
+        var (companyId, userId, role, branchId) = identity;
         await Groups.AddToGroupAsync(Context.ConnectionId, GroupNames.All(companyId));
-        if (role == "Owner")
+        await Groups.AddToGroupAsync(Context.ConnectionId, GroupNames.User(companyId, userId));
+        if (role == Role.Owner)
         {
             await Groups.AddToGroupAsync(Context.ConnectionId, GroupNames.Owners(companyId));
         }
-        if (role == "Admin")
+
+        if (role == Role.Admin)
         {
             await Groups.AddToGroupAsync(Context.ConnectionId, GroupNames.Admins(companyId));
         }
+
         if (!string.IsNullOrEmpty(branchId))
         {
             await Groups.AddToGroupAsync(Context.ConnectionId, GroupNames.Branch(companyId, branchId));
@@ -42,7 +57,105 @@ public class MessagingHub : Hub
 
         await base.OnConnectedAsync();
     }
+
+    // The user opened a chat: from now on they receive Typing / ReadReceipt for it. Returns false when it does not exist
+    // or is not visible to them.
+    public async Task<bool> JoinConversation(string conversationId)
+    {
+        var identity = Identify();
+        if (identity is null || !await CanAccessAsync(identity, conversationId))
+        {
+            return false;
+        }
+
+        await Groups.AddToGroupAsync(Context.ConnectionId, GroupNames.Conversation(identity.CompanyId, conversationId));
+        Joined().Add(conversationId);
+        return true;
+    }
+
+    public async Task LeaveConversation(string conversationId)
+    {
+        var identity = Identify();
+        if (identity is null)
+        {
+            return;
+        }
+
+        await Groups.RemoveFromGroupAsync(Context.ConnectionId, GroupNames.Conversation(identity.CompanyId, conversationId));
+        Joined().Remove(conversationId);
+    }
+
+    // "<name> is typing..." for the others who have the chat open. Clients should send it at most every few seconds.
+    // Only allowed for a conversation this connection joined (so it cannot be used to probe or spam other chats).
+    public async Task Typing(string conversationId)
+    {
+        var identity = Identify();
+        if (identity is null || !Joined().Contains(conversationId))
+        {
+            return;
+        }
+
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var name = await UserNameAsync(scope.ServiceProvider, identity);
+        await Clients.GroupExcept(GroupNames.Conversation(identity.CompanyId, conversationId), Context.ConnectionId)
+            .SendAsync("Typing", new { conversationId, userId = identity.UserId, userName = name, at = DateTime.UtcNow });
+    }
+
+    // Same as POST /conversations/{id}/read (messageId omitted = up to the newest message). Returns the new unread count,
+    // or null when the conversation is not visible.
+    public async Task<ConversationReadResultDto?> MarkRead(string conversationId, string? messageId = null)
+    {
+        var identity = Identify();
+        if (identity is null || !await CanAccessAsync(identity, conversationId))
+        {
+            return null;
+        }
+
+        await using var scope = scopeFactory.CreateAsyncScope();
+        var conversations = scope.ServiceProvider.GetRequiredService<IConversationsService>();
+        return await conversations.MarkReadAsync(identity.CompanyId, identity.UserId, conversationId, new MarkConversationReadRequest(messageId), cancellationToken: Context.ConnectionAborted);
+    }
+
+    private HashSet<string> Joined()
+    {
+        if (!Context.Items.TryGetValue(JoinedKey, out var existing) || existing is not HashSet<string> set)
+        {
+            set = [];
+            Context.Items[JoinedKey] = set;
+        }
+
+        return set;
+    }
+
+    private async Task<bool> CanAccessAsync(Identity identity, string conversationId)
+    {
+        await using var scope = scopeFactory.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<IConversationAccess>()
+            .CanAccessAsync(identity.CompanyId, identity.Role, identity.BranchId, conversationId, Context.ConnectionAborted);
+    }
+
+    private static async Task<string> UserNameAsync(IServiceProvider services, Identity identity)
+    {
+        var db = services.GetRequiredService<IAppDbContext>();
+        var name = await db.Users.IgnoreQueryFilters().Where(u => u.Id == identity.UserId && u.CompanyId == identity.CompanyId).Select(u => u.Name).FirstOrDefaultAsync();
+        return name ?? string.Empty;
+    }
+
+    private Identity? Identify()
+    {
+        var user = Context.User;
+        var companyId = user?.FindFirst("companyId")?.Value;
+        var userId = user?.FindFirst("sub")?.Value;
+        if (string.IsNullOrEmpty(companyId) || string.IsNullOrEmpty(userId) || !Enum.TryParse<Role>(user?.FindFirst("role")?.Value, out var role))
+        {
+            return null;
+        }
+
+        return new Identity(companyId, userId, role, user?.FindFirst("branchId")?.Value);
+    }
 }
+
+internal record Identity(string CompanyId, string UserId, Role Role, string? BranchId);
 
 internal static class GroupNames
 {
@@ -50,4 +163,6 @@ internal static class GroupNames
     public static string Owners(string companyId) => $"company:{companyId}:owners";
     public static string Admins(string companyId) => $"company:{companyId}:admins";
     public static string Branch(string companyId, string branchId) => $"company:{companyId}:branch:{branchId}";
+    public static string User(string companyId, string userId) => $"company:{companyId}:user:{userId}";
+    public static string Conversation(string companyId, string conversationId) => $"company:{companyId}:conversation:{conversationId}";
 }

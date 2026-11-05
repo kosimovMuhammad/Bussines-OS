@@ -75,7 +75,14 @@ public static class DependencyInjection
         services.AddSingleton<ITokenCipher, AesGcmTokenCipher>();
         services.AddSingleton<IOAuthStateService, HmacOAuthStateService>();
 
-        services.AddSignalR();
+        var signalR = services.AddSignalR();
+        // Several API instances behind a load balancer each hold only their own connections; the Redis backplane makes a
+        // message published on one reach clients connected to another. Off unless REDIS_CONNECTION_STRING is set (single
+        // instance, tests, laptop). Uses its own key prefix so it can share a Redis with other apps.
+        if (configuration["REDIS_CONNECTION_STRING"] is { Length: > 0 } redis)
+        {
+            signalR.AddStackExchangeRedis(redis, options => options.Configuration.ChannelPrefix = StackExchange.Redis.RedisChannel.Literal("businessos"));
+        }
         services.AddSingleton<IRealtimeNotifier, SignalRRealtimeNotifier>();
 
         services.AddHttpClient();

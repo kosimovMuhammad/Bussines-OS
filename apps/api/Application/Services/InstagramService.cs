@@ -239,6 +239,10 @@ public class InstagramService(
             db.Communications.Add(communication);
             await db.SaveChangesAsync(cancellationToken);
             await notifier.NotifyNewCommunicationAsync(companyId, contact.BranchId, CommunicationDtoMapper.ToDto(communication, contact), cancellationToken);
+            if (events is not null)
+            {
+                await events.MessageAsync("MessageCreated", companyId, communication.Id, cancellationToken);
+            }
             logger.LogInformation(ex, "Instagram send failed: contactId={ContactId} recipient={Recipient}", contact.Id, link.InstagramScopedId);
             throw ex is ExternalServiceException ese
                 ? ExternalSendErrorMapper.Map("Instagram", ese)
@@ -248,6 +252,10 @@ public class InstagramService(
         db.Communications.Add(communication);
         await db.SaveChangesAsync(cancellationToken);
         await notifier.NotifyNewCommunicationAsync(companyId, contact.BranchId, CommunicationDtoMapper.ToDto(communication, contact), cancellationToken);
+        if (events is not null)
+        {
+            await events.MessageAsync("MessageCreated", companyId, communication.Id, cancellationToken);
+        }
     }
 
     public Task ProcessWebhookAsync(string rawJson, CancellationToken cancellationToken = default) =>
@@ -461,6 +469,10 @@ public class InstagramService(
         if (backfilled is not null)
         {
             await notifier.NotifyNewCommunicationAsync(companyId, contact.BranchId, CommunicationDtoMapper.ToDto(backfilled, contact), cancellationToken);
+            if (events is not null)
+            {
+                await events.MessageAsync("MessageCreated", companyId, backfilled.Id, cancellationToken);
+            }
         }
 
         return ToDto(link);

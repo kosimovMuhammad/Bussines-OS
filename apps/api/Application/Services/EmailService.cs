@@ -16,7 +16,8 @@ public class EmailService(
     IOAuthStateService oauthState,
     ITokenCipher tokenCipher,
     ILogger<EmailService> logger,
-    IUniqueViolationDetector uniqueViolations) : IEmailService
+    IUniqueViolationDetector uniqueViolations,
+    IChatEventPublisher? events = null) : IEmailService
 {
     public string GetGmailAuthUrl(string userId, string companyId) =>
         gmailClient.GetAuthUrl(oauthState.Create(userId, companyId));
@@ -108,6 +109,10 @@ public class EmailService(
 
         db.Communications.Add(communication);
         await db.SaveChangesAsync(cancellationToken);
+        if (events is not null)
+        {
+            await events.MessageAsync("MessageCreated", companyId, communication.Id, cancellationToken);
+        }
     }
 
     private static bool IsWellFormedEmail(string email)

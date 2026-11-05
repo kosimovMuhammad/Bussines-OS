@@ -31,7 +31,8 @@ public class ProfileRefreshService(
     ITokenCipher tokenCipher,
     IRemoteImageDownloader images,
     IFileStorageService storage,
-    ILogger<ProfileRefreshService> logger) : IProfileRefreshService
+    ILogger<ProfileRefreshService> logger,
+    IChatEventPublisher? events = null) : IProfileRefreshService
 {
     public static readonly TimeSpan RefreshAfter = TimeSpan.FromDays(7);
     private const long MaxAvatarBytes = 5 * 1024 * 1024;
@@ -213,6 +214,11 @@ public class ProfileRefreshService(
         conversation.ProfileFetchAttempts = 0;
         conversation.ProfileNextAttemptAt = null;
         await db.SaveChangesAsync(cancellationToken);
+
+        if (events is not null)
+        {
+            await events.ProfileUpdatedAsync(conversation.CompanyId, conversation.Id, cancellationToken);
+        }
 
         if (replacedKey is not null)
         {
