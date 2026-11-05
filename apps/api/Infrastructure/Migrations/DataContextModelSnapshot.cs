@@ -2100,6 +2100,14 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("height");
 
+                    b.Property<string>("LinkTitle")
+                        .HasColumnType("text")
+                        .HasColumnName("linkTitle");
+
+                    b.Property<string>("LinkUrl")
+                        .HasColumnType("text")
+                        .HasColumnName("linkUrl");
+
                     b.Property<string>("MimeType")
                         .IsRequired()
                         .HasColumnType("text")
@@ -2534,6 +2542,83 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.HasIndex("CompanyId", "CreatedAt");
 
                     b.ToTable("payment_transactions", (string)null);
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.PendingAttachment", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CompanyId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("companyId");
+
+                    b.Property<string>("ConversationId")
+                        .HasColumnType("text")
+                        .HasColumnName("conversationId");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("createdAt");
+
+                    b.Property<int?>("DurationSec")
+                        .HasColumnType("integer")
+                        .HasColumnName("durationSec");
+
+                    b.Property<DateTime>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expiresAt");
+
+                    b.Property<string>("FileName")
+                        .HasColumnType("text")
+                        .HasColumnName("fileName");
+
+                    b.Property<int?>("Height")
+                        .HasColumnType("integer")
+                        .HasColumnName("height");
+
+                    b.Property<string>("MimeType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("mimeType");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sizeBytes");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("storageKey");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer")
+                        .HasColumnName("type");
+
+                    b.Property<string>("UploadedByUserId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("uploadedByUserId");
+
+                    b.Property<string>("Waveform")
+                        .HasColumnType("text")
+                        .HasColumnName("waveform");
+
+                    b.Property<int?>("Width")
+                        .HasColumnType("integer")
+                        .HasColumnName("width");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAt");
+
+                    b.HasIndex("UploadedByUserId");
+
+                    b.HasIndex("CompanyId", "UploadedByUserId");
+
+                    b.ToTable("pending_attachments", (string)null);
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.Permission", b =>
@@ -5101,6 +5186,21 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.Navigation("Company");
 
                     b.Navigation("SubscriptionInvoice");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.PendingAttachment", b =>
+                {
+                    b.HasOne("BusinessOS.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BusinessOS.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UploadedByUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.Product", b =>

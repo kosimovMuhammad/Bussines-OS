@@ -9,4 +9,6 @@ public enum MessageAttachmentType
     Voice,
     File,
     Sticker,
+    // A shared post / link preview (Instagram share). No stored file: LinkUrl is the target.
+    Link,
 }

@@ -24,6 +24,8 @@ public class MessageActionsTests
         public FakeWhatsAppClient WhatsApp { get; } = new() { UniqueIds = true };
         public FakeInstagramApiClient Instagram { get; } = new() { UniqueIds = true };
         public FakeRealtimeNotifier Notifier { get; } = new();
+        public FakeFileStorageService Storage { get; private set; } = null!;
+        public FakeAudioTranscoder Transcoder { get; private set; } = null!;
         public MessageActionsService Service { get; }
         public ConversationsService Reads { get; }
         public TelegramAccount Bot { get; }
@@ -39,8 +41,10 @@ public class MessageActionsTests
             Bot = Db.Add(new TelegramAccount { CompanyId = Company.Id, BotUsername = "acme_bot", EncryptedBotToken = "enc:bot-token" });
             Db.Add(new WhatsAppAccount { CompanyId = Company.Id, PhoneNumberId = "pn-1", WabaId = "waba", EncryptedAccessToken = "enc:wa-token", IsActive = true });
             Db.Add(new InstagramAccount { CompanyId = Company.Id, InstagramBusinessAccountId = "ig-biz", Username = "acme", EncryptedAccessToken = "enc:ig-token" });
-            var gateway = new ChannelGateway(Db.Context, Telegram, WhatsApp, Instagram, new FakeGmailClient(), new FakeOutlookClient(), new FakeTokenCipher());
-            Service = new MessageActionsService(Db.Context, gateway, new FakeFileStorageService(), Notifier, new AuditLogService(Db.Context), NullLogger<MessageActionsService>.Instance);
+            Storage = new FakeFileStorageService();
+            Transcoder = new FakeAudioTranscoder();
+            var gateway = new ChannelGateway(Db.Context, Telegram, WhatsApp, Instagram, new FakeGmailClient(), new FakeOutlookClient(), new FakeTokenCipher(), Storage, Transcoder);
+            Service = new MessageActionsService(Db.Context, gateway, Storage, new MessageAttachmentService(Db.Context, Storage, Transcoder), Notifier, new AuditLogService(Db.Context), NullLogger<MessageActionsService>.Instance);
             Reads = new ConversationsService(Db.Context, new FakeFileStorageService(), new SqliteUniqueViolationDetector());
             Db.TenantContext.Set(Company.Id, Role.Owner, null);
         }

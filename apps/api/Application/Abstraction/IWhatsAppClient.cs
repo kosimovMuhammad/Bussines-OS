@@ -64,6 +64,13 @@ public interface IWhatsAppClient
     // Approved template message - the only kind allowed outside the 24h customer service window.
     Task<string?> SendTemplateMessageAsync(string phoneNumberId, string accessToken, string to, string templateName, string languageCode, CancellationToken cancellationToken = default);
 
+    // Uploads the file to Meta (POST /{phone-number-id}/media) and sends it. type: image | video | document | audio | sticker;
+    // isVoice sends audio as a voice note (OGG/Opus required). caption applies to image/video/document only.
+    Task<string?> SendMediaMessageAsync(string phoneNumberId, string accessToken, string to, string type, byte[] content, string mimeType, string fileName, string? caption, bool isVoice, string? replyToMessageId, CancellationToken cancellationToken = default);
+
+    // Downloads media received from a customer (GET /{media-id} -> url -> bytes). Null when it expired / was deleted.
+    Task<(byte[] Content, string MimeType)?> DownloadMediaAsync(string accessToken, string mediaId, long maxBytes, CancellationToken cancellationToken = default);
+
     Task<string?> SendPlatformTextMessageAsync(string to, string message, CancellationToken cancellationToken = default);
 
     Task<string?> SendPlatformTemplateMessageAsync(string to, string templateName, string languageCode, CancellationToken cancellationToken = default);

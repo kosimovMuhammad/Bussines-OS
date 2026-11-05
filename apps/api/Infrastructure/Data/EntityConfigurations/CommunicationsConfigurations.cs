@@ -268,3 +268,25 @@ public class MessageReportConfiguration : IEntityTypeConfiguration<MessageReport
         builder.HasIndex(r => r.CommunicationId);
     }
 }
+
+public class PendingAttachmentConfiguration : IEntityTypeConfiguration<PendingAttachment>
+{
+    public void Configure(EntityTypeBuilder<PendingAttachment> builder)
+    {
+        builder.ToTable("pending_attachments");
+
+        builder.HasOne<Company>()
+            .WithMany()
+            .HasForeignKey(a => a.CompanyId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne<User>()
+            .WithMany()
+            .HasForeignKey(a => a.UploadedByUserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Property(a => a.StorageKey).IsRequired();
+        builder.HasIndex(a => new { a.CompanyId, a.UploadedByUserId });
+        builder.HasIndex(a => a.ExpiresAt);
+    }
+}

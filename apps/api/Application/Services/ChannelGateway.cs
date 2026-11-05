@@ -7,13 +7,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BusinessOS.Application.Services;
 
+// A file to send with the message (already prepared via the attachment flow). StorageKey is read from our storage.
+public record OutboundAttachment(MessageAttachmentType Type, string StorageKey, string MimeType, string FileName, int? DurationSec);
+
 public record OutboundMessage(
     string Text,
     string? ReplyToProviderMessageId = null,
     IReadOnlyList<IReadOnlyList<TelegramButton>>? Buttons = null,
     string? WhatsAppTemplateName = null,
     string? WhatsAppTemplateLanguage = null,
-    string? EmailSubject = null);
+    string? EmailSubject = null,
+    OutboundAttachment? Attachment = null);
 
 // Every provider call the chat needs, behind one seam. The domain services (MessageActionsService, ...) never
 // talk to Telegram/Meta/Gmail directly; they ask the gateway, which resolves the right connected account for
@@ -40,7 +44,9 @@ public class ChannelGateway(
     IInstagramApiClient instagram,
     IGmailClient gmail,
     IOutlookClient outlook,
-    ITokenCipher tokenCipher) : IChannelGateway
+    ITokenCipher tokenCipher,
+    IFileStorageService storage,
+    IAudioTranscoder transcoder) : IChannelGateway
 {
     // Telegram refuses deleteMessage for messages older than 48 hours.
     public static readonly TimeSpan TelegramDeleteWindow = TimeSpan.FromHours(48);
@@ -51,6 +57,11 @@ public class ChannelGateway(
         {
             case CommunicationChannel.Telegram:
             {
+                if (message.Attachment is not null)
+                {
+                    return await SendTelegramAttachmentAsync(conversation, message, cancellationToken);
+                }
+
                 var (token, chatId) = await TelegramTargetAsync(conversation, cancellationToken);
                 long? reply = long.TryParse(message.ReplyToProviderMessageId, out var r) ? r : null;
                 var id = await telegram.SendMessageAsync(token, chatId, message.Text, reply, message.Buttons, cancellationToken);
@@ -59,6 +70,11 @@ public class ChannelGateway(
 
             case CommunicationChannel.Whatsapp:
             {
+                if (message.Attachment is not null)
+                {
+                    return await SendWhatsAppAttachmentAsync(conversation, contact, message, cancellationToken);
+                }
+
                 var (account, to) = await WhatsAppTargetAsync(conversation, contact, cancellationToken);
                 var token = tokenCipher.Decrypt(account.EncryptedAccessToken);
                 if (message.WhatsAppTemplateName is not null)
@@ -73,6 +89,11 @@ public class ChannelGateway(
 
             case CommunicationChannel.Instagram:
             {
+                if (message.Attachment is not null)
+                {
+                    return await SendInstagramAttachmentAsync(conversation, message, cancellationToken);
+                }
+
                 var (account, igsid) = await InstagramTargetAsync(conversation, cancellationToken);
                 var token = tokenCipher.Decrypt(account.EncryptedAccessToken);
                 return message.ReplyToProviderMessageId is { } replyTo
@@ -82,6 +103,11 @@ public class ChannelGateway(
 
             case CommunicationChannel.Email:
             {
+                if (message.Attachment is not null)
+                {
+                    throw new ChannelFeatureNotSupportedException("Email", "send_attachment");
+                }
+
                 var to = contact?.Email ?? (conversation.ExternalThreadId.Contains('@') ? conversation.ExternalThreadId : null)
                     ?? throw new BadRequestException("This conversation has no email address to send to");
                 var connection = await db.OAuthConnections.IgnoreQueryFilters()
@@ -166,6 +192,134 @@ public class ChannelGateway(
 
             default:
                 throw new ChannelFeatureNotSupportedException(conversation.Channel.ToString(), "react");
+        }
+    }
+
+    // ---------------------------------------------------------------- attachments
+
+    private async Task<string?> SendTelegramAttachmentAsync(Conversation conversation, OutboundMessage message, CancellationToken cancellationToken)
+    {
+        var attachment = message.Attachment!;
+        var (token, chatId) = await TelegramTargetAsync(conversation, cancellationToken);
+        var (bytes, mime, fileName) = await LoadAsync(attachment, cancellationToken);
+        long? reply = long.TryParse(message.ReplyToProviderMessageId, out var r) ? r : null;
+
+        var kind = attachment.Type switch
+        {
+            MessageAttachmentType.Image => mime == "image/gif" ? TelegramMediaKind.Document : TelegramMediaKind.Photo,
+            MessageAttachmentType.Video => TelegramMediaKind.Video,
+            MessageAttachmentType.Audio => TelegramMediaKind.Audio,
+            MessageAttachmentType.Voice => TelegramMediaKind.Voice,
+            MessageAttachmentType.Sticker => TelegramMediaKind.Sticker,
+            _ => TelegramMediaKind.Document,
+        };
+
+        if (kind == TelegramMediaKind.Voice && mime is not ("audio/ogg" or "audio/mpeg" or "audio/mp4" or "audio/x-m4a" or "audio/m4a"))
+        {
+            (bytes, mime, fileName) = await ToOggOpusAsync(bytes, fileName, cancellationToken);
+        }
+
+        // Stickers carry no caption: the text, if any, goes out first as its own message.
+        var caption = message.Text;
+        if (kind == TelegramMediaKind.Sticker && !string.IsNullOrWhiteSpace(caption))
+        {
+            await telegram.SendMessageAsync(token, chatId, caption, reply, null, cancellationToken);
+            caption = string.Empty;
+            reply = null;
+        }
+
+        EnsureCaption(caption);
+        var id = await telegram.SendMediaAsync(token, chatId, kind, bytes, fileName, mime, string.IsNullOrWhiteSpace(caption) ? null : caption, reply, attachment.DurationSec, cancellationToken);
+        return id?.ToString();
+    }
+
+    private async Task<string?> SendWhatsAppAttachmentAsync(Conversation conversation, Contact? contact, OutboundMessage message, CancellationToken cancellationToken)
+    {
+        var attachment = message.Attachment!;
+        var (account, to) = await WhatsAppTargetAsync(conversation, contact, cancellationToken);
+        var token = tokenCipher.Decrypt(account.EncryptedAccessToken);
+        var (bytes, mime, fileName) = await LoadAsync(attachment, cancellationToken);
+
+        var isVoice = attachment.Type == MessageAttachmentType.Voice;
+        if (isVoice && mime != "audio/ogg")
+        {
+            (bytes, mime, fileName) = await ToOggOpusAsync(bytes, fileName, cancellationToken);
+        }
+
+        var type = attachment.Type switch
+        {
+            MessageAttachmentType.Image => "image",
+            MessageAttachmentType.Video => "video",
+            MessageAttachmentType.Audio or MessageAttachmentType.Voice => "audio",
+            MessageAttachmentType.Sticker => "sticker",
+            _ => "document",
+        };
+
+        // Only image/video/document have captions; audio and stickers get the text as a separate message first.
+        var caption = message.Text;
+        string? replyTo = message.ReplyToProviderMessageId;
+        if (type is "audio" or "sticker" && !string.IsNullOrWhiteSpace(caption))
+        {
+            await (replyTo is null
+                ? whatsApp.SendTextMessageAsync(account.PhoneNumberId, token, to, caption, cancellationToken)
+                : whatsApp.SendTextReplyAsync(account.PhoneNumberId, token, to, caption, replyTo, cancellationToken));
+            caption = string.Empty;
+            replyTo = null;
+        }
+
+        EnsureCaption(caption);
+        return await whatsApp.SendMediaMessageAsync(account.PhoneNumberId, token, to, type, bytes, mime, fileName,
+            string.IsNullOrWhiteSpace(caption) ? null : caption, isVoice, replyTo, cancellationToken);
+    }
+
+    private async Task<string?> SendInstagramAttachmentAsync(Conversation conversation, OutboundMessage message, CancellationToken cancellationToken)
+    {
+        var attachment = message.Attachment!;
+        var (account, igsid) = await InstagramTargetAsync(conversation, cancellationToken);
+        var token = tokenCipher.Decrypt(account.EncryptedAccessToken);
+
+        // Instagram has no caption: text goes first as its own message. The media is fetched by Meta from a
+        // time-limited download URL of our storage, so storage must be publicly reachable (S3), not local disk.
+        string? replyTo = message.ReplyToProviderMessageId;
+        if (!string.IsNullOrWhiteSpace(message.Text))
+        {
+            await (replyTo is null
+                ? instagram.SendMessageAsync(token, account.InstagramBusinessAccountId, igsid, message.Text, cancellationToken)
+                : instagram.SendReplyAsync(token, account.InstagramBusinessAccountId, igsid, message.Text, replyTo, cancellationToken));
+            replyTo = null;
+        }
+
+        var type = attachment.Type switch
+        {
+            MessageAttachmentType.Image => "image",
+            MessageAttachmentType.Video => "video",
+            MessageAttachmentType.Audio => "audio",
+            _ => "file",
+        };
+        return await instagram.SendAttachmentAsync(token, account.InstagramBusinessAccountId, igsid, type, storage.GetPresignedDownloadUrl(attachment.StorageKey), replyTo, cancellationToken);
+    }
+
+    private async Task<(byte[] Bytes, string Mime, string FileName)> LoadAsync(OutboundAttachment attachment, CancellationToken cancellationToken)
+    {
+        var bytes = await storage.DownloadAsync(attachment.StorageKey, cancellationToken)
+            ?? throw new CodedAppException("attachment_missing", "The attachment file is no longer in storage.", 422);
+        return (bytes, ChannelMediaRules.Normalize(attachment.MimeType), attachment.FileName);
+    }
+
+    // Voice notes need OGG/Opus on WhatsApp (and Telegram unless MP3/M4A): convert with ffmpeg or say clearly why not.
+    private async Task<(byte[] Bytes, string Mime, string FileName)> ToOggOpusAsync(byte[] input, string fileName, CancellationToken cancellationToken)
+    {
+        var converted = transcoder.IsAvailable ? await transcoder.ToOggOpusAsync(input, cancellationToken) : null;
+        return converted is null
+            ? throw new CodedAppException("voice_transcoder_unavailable", "Voice notes must be OGG/Opus and the server could not convert this recording (ffmpeg missing or failed).", 422)
+            : (converted, "audio/ogg", Path.ChangeExtension(fileName, ".ogg"));
+    }
+
+    private static void EnsureCaption(string? caption)
+    {
+        if (caption is { Length: > 1024 })
+        {
+            throw new CodedAppException("caption_too_long", "A caption can have at most 1024 characters.", 422);
         }
     }
 

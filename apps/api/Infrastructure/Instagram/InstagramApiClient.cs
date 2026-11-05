@@ -276,6 +276,18 @@ public class InstagramApiClient(IHttpClientFactory httpClientFactory, IConfigura
             reply_to = new { mid = replyToMid },
         }, "SendReply", cancellationToken));
 
+    public async Task<string?> SendAttachmentAsync(string accessToken, string igUserId, string recipientIgsid, string type, string url, string? replyToMid, CancellationToken cancellationToken = default)
+    {
+        // Docs: images use "attachments" (plural, up to 10), the other kinds use a singular "attachment".
+        object message = type == "image"
+            ? new { attachments = new { type, payload = new { url } } }
+            : new { attachment = new { type, payload = new { url } } };
+        object payload = replyToMid is null
+            ? new { recipient = new { id = recipientIgsid }, message }
+            : new { recipient = new { id = recipientIgsid }, message, reply_to = new { mid = replyToMid } };
+        return ParseMessageId(await PostMessagesAsync(accessToken, igUserId, payload, "SendAttachment", cancellationToken));
+    }
+
     public async Task ReactAsync(string accessToken, string igUserId, string recipientIgsid, string messageId, string? emoji, CancellationToken cancellationToken = default)
     {
         object payload = string.IsNullOrEmpty(emoji)

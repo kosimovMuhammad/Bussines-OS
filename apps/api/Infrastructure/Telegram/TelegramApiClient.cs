@@ -85,6 +85,42 @@ public class TelegramApiClient(IHttpClientFactory httpClientFactory, ILogger<Tel
     public Task AnswerCallbackQueryAsync(string botToken, string callbackQueryId, CancellationToken cancellationToken = default) =>
         SendAsync<JsonElement>(botToken, "answerCallbackQuery", new { callback_query_id = callbackQueryId }, cancellationToken);
 
+    public async Task<long?> SendMediaAsync(string botToken, long chatId, TelegramMediaKind kind, byte[] content, string fileName, string mimeType, string? caption, long? replyToMessageId, int? durationSec, CancellationToken cancellationToken = default)
+    {
+        var (method, field) = kind switch
+        {
+            TelegramMediaKind.Photo => ("sendPhoto", "photo"),
+            TelegramMediaKind.Video => ("sendVideo", "video"),
+            TelegramMediaKind.Voice => ("sendVoice", "voice"),
+            TelegramMediaKind.Audio => ("sendAudio", "audio"),
+            TelegramMediaKind.Sticker => ("sendSticker", "sticker"),
+            _ => ("sendDocument", "document"),
+        };
+
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(chatId.ToString(System.Globalization.CultureInfo.InvariantCulture)), "chat_id");
+        var file = new ByteArrayContent(content);
+        file.Headers.ContentType = System.Net.Http.Headers.MediaTypeHeaderValue.TryParse(mimeType, out var parsed) ? parsed : new System.Net.Http.Headers.MediaTypeHeaderValue("application/octet-stream");
+        form.Add(file, field, fileName);
+        if (!string.IsNullOrEmpty(caption) && kind != TelegramMediaKind.Sticker)
+        {
+            form.Add(new StringContent(caption), "caption");
+        }
+
+        if (replyToMessageId is { } reply)
+        {
+            form.Add(new StringContent(JsonSerializer.Serialize(new { message_id = reply, allow_sending_without_reply = true })), "reply_parameters");
+        }
+
+        if (durationSec is { } seconds && kind is TelegramMediaKind.Voice or TelegramMediaKind.Audio or TelegramMediaKind.Video)
+        {
+            form.Add(new StringContent(seconds.ToString(System.Globalization.CultureInfo.InvariantCulture)), "duration");
+        }
+
+        var sent = await SendAsync<TelegramMessage>(botToken, method, new { }, cancellationToken, form);
+        return sent?.MessageId;
+    }
+
     public async Task<string?> GetProfilePhotoFileIdAsync(string botToken, long userId, CancellationToken cancellationToken = default)
     {
         var photos = await SendAsync<TelegramUserProfilePhotos>(botToken, "getUserProfilePhotos", new { user_id = userId, limit = 1 }, cancellationToken);
@@ -142,16 +178,18 @@ public class TelegramApiClient(IHttpClientFactory httpClientFactory, ILogger<Tel
     // Single place that actually calls the Bot API - every method funnels through here so
     // there is exactly one HTTP-call/error-parsing implementation (same reasoning as
     // MetaWhatsAppClient.SendAsync).
-    private async Task<T?> SendAsync<T>(string botToken, string method, object payload, CancellationToken cancellationToken)
+    private async Task<T?> SendAsync<T>(string botToken, string method, object payload, CancellationToken cancellationToken, HttpContent? content = null)
     {
         var client = httpClientFactory.CreateClient();
-        client.Timeout = TimeSpan.FromSeconds(10);
+        client.Timeout = TimeSpan.FromSeconds(content is null ? 10 : 90);
 
         HttpResponseMessage response;
         string body;
         try
         {
-            response = await client.PostAsJsonAsync($"https://api.telegram.org/bot{botToken}/{method}", payload, cancellationToken);
+            response = content is null
+                ? await client.PostAsJsonAsync($"https://api.telegram.org/bot{botToken}/{method}", payload, cancellationToken)
+                : await client.PostAsync($"https://api.telegram.org/bot{botToken}/{method}", content, cancellationToken);
             body = await response.Content.ReadAsStringAsync(cancellationToken);
         }
         // Distinguish "our own timeout/network failure" from the caller actually cancelling

@@ -79,6 +79,36 @@ public class S3FileStorageService : IFileStorageService
         }, cancellationToken);
     }
 
+    public async Task<byte[]?> DownloadAsync(string key, CancellationToken cancellationToken = default)
+    {
+        var client = RequireClient();
+        try
+        {
+            using var response = await client.GetObjectAsync(_bucket, key, cancellationToken);
+            using var buffer = new MemoryStream();
+            await response.ResponseStream.CopyToAsync(buffer, cancellationToken);
+            return buffer.ToArray();
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
+    public async Task<long?> GetSizeAsync(string key, CancellationToken cancellationToken = default)
+    {
+        var client = RequireClient();
+        try
+        {
+            var metadata = await client.GetObjectMetadataAsync(_bucket, key, cancellationToken);
+            return metadata.ContentLength;
+        }
+        catch (AmazonS3Exception ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+    }
+
     public async Task DeleteAsync(string key, CancellationToken cancellationToken = default)
     {
         var client = RequireClient();

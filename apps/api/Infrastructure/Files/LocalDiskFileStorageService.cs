@@ -14,10 +14,12 @@ public class LocalDiskFileStorageService : IFileStorageService
 {
     private readonly string _uploadsRoot;
     private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly string? _publicUrl;
 
-    public LocalDiskFileStorageService(IHostEnvironment env, IHttpContextAccessor httpContextAccessor)
+    public LocalDiskFileStorageService(IHostEnvironment env, IHttpContextAccessor httpContextAccessor, Microsoft.Extensions.Configuration.IConfiguration configuration)
     {
         _httpContextAccessor = httpContextAccessor;
+        _publicUrl = configuration["PUBLIC_URL"];
         _uploadsRoot = Path.Combine(env.ContentRootPath, "App_Data", "uploads");
         Directory.CreateDirectory(_uploadsRoot);
     }
@@ -48,6 +50,18 @@ public class LocalDiskFileStorageService : IFileStorageService
         return Task.CompletedTask;
     }
 
+    public async Task<byte[]?> DownloadAsync(string key, CancellationToken cancellationToken = default)
+    {
+        var path = ResolvePath(key);
+        return File.Exists(path) ? await File.ReadAllBytesAsync(path, cancellationToken) : null;
+    }
+
+    public Task<long?> GetSizeAsync(string key, CancellationToken cancellationToken = default)
+    {
+        var path = ResolvePath(key);
+        return Task.FromResult(File.Exists(path) ? new FileInfo(path).Length : (long?)null);
+    }
+
     // Guards against path traversal via a crafted key/filename (e.g. "../../etc/passwd") -
     // the resolved path must stay inside _uploadsRoot.
     private string ResolvePath(string key)
@@ -65,8 +79,15 @@ public class LocalDiskFileStorageService : IFileStorageService
 
     private string BaseUrl()
     {
-        var request = _httpContextAccessor.HttpContext?.Request
-            ?? throw new InvalidOperationException("LocalDiskFileStorageService requires an active HTTP request to build an absolute URL");
+        var request = _httpContextAccessor.HttpContext?.Request;
+        if (request is null)
+        {
+            // Background work (webhook queue, jobs) has no request: fall back to the configured public URL.
+            return !string.IsNullOrWhiteSpace(_publicUrl)
+                ? _publicUrl.TrimEnd('/')
+                : throw new InvalidOperationException("LocalDiskFileStorageService needs an HTTP request or PUBLIC_URL to build an absolute URL");
+        }
+
         return $"{request.Scheme}://{request.Host}";
     }
 }

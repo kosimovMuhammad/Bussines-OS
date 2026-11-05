@@ -45,6 +45,7 @@ public class MessageActionsService(
     IAppDbContext db,
     IChannelGateway gateway,
     IFileStorageService storage,
+    IMessageAttachmentService attachments,
     IRealtimeNotifier notifier,
     IAuditLogService auditLog,
     ILogger<MessageActionsService> logger) : IMessageActionsService
@@ -60,7 +61,8 @@ public class MessageActionsService(
         return await ToDtoAsync(actor, conversation, message, cancellationToken);
     }
 
-    private async Task<Communication> SendCoreAsync(ChatActor actor, Conversation conversation, SendMessageRequest request, string? forwardedFrom, CancellationToken cancellationToken)
+    private async Task<Communication> SendCoreAsync(
+        ChatActor actor, Conversation conversation, SendMessageRequest request, string? forwardedFrom, CancellationToken cancellationToken, MessageAttachment? forwardedAttachment = null)
     {
         if (conversation.IsBlocked)
         {
@@ -70,9 +72,24 @@ public class MessageActionsService(
         var caps = ChannelCapabilities.For(conversation.Channel);
         var contact = await LoadContactAsync(conversation, cancellationToken);
 
-        if (request.AttachmentIds is { Count: > 0 })
+        // Files prepared via /files/presign (purpose=message-attachment) or, when forwarding, the original's file.
+        var pendingFiles = request.AttachmentIds is { Count: > 0 }
+            ? await attachments.ResolveForSendAsync(actor.CompanyId, actor.UserId, conversation, request.AttachmentIds, cancellationToken)
+            : [];
+        var outgoing = pendingFiles.Select(p => new MessageAttachment
         {
-            throw new CodedAppException("attachments_not_available", "Attachments are not available yet.", 422);
+            CompanyId = actor.CompanyId, Type = p.Type, StorageKey = p.StorageKey, MimeType = p.MimeType, SizeBytes = p.SizeBytes,
+            FileName = p.FileName, DurationSec = p.DurationSec, Waveform = p.Waveform, Width = p.Width, Height = p.Height,
+        }).ToList();
+        if (forwardedAttachment is not null && forwardedAttachment.Type != MessageAttachmentType.Link)
+        {
+            ChannelMediaRules.EnsureAllowed(conversation.Channel, forwardedAttachment.Type, forwardedAttachment.MimeType, forwardedAttachment.SizeBytes);
+            outgoing.Add(new MessageAttachment
+            {
+                CompanyId = actor.CompanyId, Type = forwardedAttachment.Type, StorageKey = forwardedAttachment.StorageKey, MimeType = forwardedAttachment.MimeType,
+                SizeBytes = forwardedAttachment.SizeBytes, FileName = forwardedAttachment.FileName, DurationSec = forwardedAttachment.DurationSec,
+                Waveform = forwardedAttachment.Waveform, Width = forwardedAttachment.Width, Height = forwardedAttachment.Height,
+            });
         }
 
         var text = request.Text;
@@ -84,7 +101,7 @@ public class MessageActionsService(
             text = TemplateResolver.Resolve(template.Content, TemplateValues(contact));
         }
 
-        if (string.IsNullOrWhiteSpace(text) && request.WhatsAppTemplate is null)
+        if (string.IsNullOrWhiteSpace(text) && request.WhatsAppTemplate is null && outgoing.Count == 0)
         {
             throw new BadRequestException("Message is empty");
         }
@@ -144,6 +161,11 @@ public class MessageActionsService(
             communication.Content = $"[Template: {request.WhatsAppTemplate.Name}]";
         }
 
+        foreach (var file in outgoing)
+        {
+            communication.Attachments.Add(file);
+        }
+
         conversation.IsArchived = false;
         ConversationWriter.Record(conversation, communication);
         db.Communications.Add(communication);
@@ -152,8 +174,11 @@ public class MessageActionsService(
         {
             communication.ProviderMessageId = await gateway.SendAsync(conversation, contact, new OutboundMessage(
                 text, replyTo?.ProviderMessageId, buttonRows,
-                request.WhatsAppTemplate?.Name, request.WhatsAppTemplate?.LanguageCode, request.Subject), cancellationToken);
+                request.WhatsAppTemplate?.Name, request.WhatsAppTemplate?.LanguageCode, request.Subject,
+                outgoing.Count == 0 ? null : new OutboundAttachment(outgoing[0].Type, outgoing[0].StorageKey, outgoing[0].MimeType, outgoing[0].FileName ?? "file", outgoing[0].DurationSec)),
+                cancellationToken);
             communication.Status = CommunicationStatus.Sent;
+            db.PendingAttachments.RemoveRange(pendingFiles);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -385,7 +410,7 @@ public class MessageActionsService(
             {
                 try
                 {
-                    var sent = await SendCoreAsync(actor, target, new SendMessageRequest(Text: source.Content), forwardedFrom: source.Id, cancellationToken);
+                    var sent = await SendCoreAsync(actor, target, new SendMessageRequest(Text: source.Content), forwardedFrom: source.Id, cancellationToken, source.Attachments.FirstOrDefault());
                     forwarded.Add(await ToDtoAsync(actor, target, sent, cancellationToken));
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)

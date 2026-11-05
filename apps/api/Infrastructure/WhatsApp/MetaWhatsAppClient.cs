@@ -332,6 +332,117 @@ public class MetaWhatsAppClient(
         }, cancellationToken);
     }
 
+    public async Task<string?> SendMediaMessageAsync(string phoneNumberId, string accessToken, string to, string type, byte[] content, string mimeType, string fileName, string? caption, bool isVoice, string? replyToMessageId, CancellationToken cancellationToken = default)
+    {
+        var mediaId = await UploadMediaAsync(phoneNumberId, accessToken, content, mimeType, fileName, cancellationToken);
+
+        var media = new Dictionary<string, object?> { ["id"] = mediaId };
+        if (!string.IsNullOrWhiteSpace(caption) && type is "image" or "video" or "document")
+        {
+            media["caption"] = caption;
+        }
+
+        if (type == "document")
+        {
+            media["filename"] = fileName;
+        }
+
+        if (type == "audio" && isVoice)
+        {
+            media["voice"] = true;
+        }
+
+        var payload = new Dictionary<string, object?> { ["messaging_product"] = "whatsapp", ["to"] = to, ["type"] = type, [type] = media };
+        if (replyToMessageId is not null)
+        {
+            payload["context"] = new { message_id = replyToMessageId };
+        }
+
+        return await SendAsync(WhatsAppSenderMode.Tenant, accessToken, phoneNumberId, ApiVersion, payload, cancellationToken);
+    }
+
+    private async Task<string> UploadMediaAsync(string phoneNumberId, string accessToken, byte[] content, string mimeType, string fileName, CancellationToken cancellationToken)
+    {
+        var client = httpClientFactory.CreateClient();
+        client.Timeout = TimeSpan.FromSeconds(90);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent("whatsapp"), "messaging_product");
+        form.Add(new StringContent(mimeType), "type");
+        var file = new ByteArrayContent(content);
+        file.Headers.ContentType = MediaTypeHeaderValue.TryParse(mimeType, out var parsed) ? parsed : new MediaTypeHeaderValue("application/octet-stream");
+        form.Add(file, "file", fileName);
+
+        HttpResponseMessage response;
+        string body;
+        try
+        {
+            response = await client.PostAsync($"https://graph.facebook.com/{ApiVersion}/{phoneNumberId}/media", form, cancellationToken);
+            body = await response.Content.ReadAsStringAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "WhatsApp media upload failed to complete");
+            throw new ExternalServiceException("WhatsApp API request timed out or is unreachable") { IsTimeout = true };
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var (errorMessage, errorCode, fbTraceId) = ParseMetaError(body);
+            logger.LogWarning("WhatsApp media upload rejected: status={StatusCode} code={Code} fbtrace_id={FbTraceId}", (int)response.StatusCode, errorCode, fbTraceId);
+            throw new WhatsAppApiException(errorMessage ?? "WhatsApp rejected the media upload", errorCode, fbTraceId)
+            {
+                ProviderStatusCode = (int)response.StatusCode,
+                RetryAfterSeconds = response.Headers.RetryAfter?.Delta is { } delta ? (int)delta.TotalSeconds : null,
+            };
+        }
+
+        using var doc = JsonDocument.Parse(body);
+        return doc.RootElement.TryGetProperty("id", out var id) && id.GetString() is { Length: > 0 } mediaId
+            ? mediaId
+            : throw new ExternalServiceException("WhatsApp did not return a media id");
+    }
+
+    // Two steps by Meta's design: GET /{media-id} returns a short-lived URL, which must then be fetched WITH the bearer token.
+    public async Task<(byte[] Content, string MimeType)?> DownloadMediaAsync(string accessToken, string mediaId, long maxBytes, CancellationToken cancellationToken = default)
+    {
+        var client = httpClientFactory.CreateClient();
+        client.Timeout = TimeSpan.FromSeconds(60);
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        try
+        {
+            using var meta = await client.GetAsync($"https://graph.facebook.com/{ApiVersion}/{Uri.EscapeDataString(mediaId)}", cancellationToken);
+            if (!meta.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            using var doc = JsonDocument.Parse(await meta.Content.ReadAsStringAsync(cancellationToken));
+            var url = doc.RootElement.TryGetProperty("url", out var u) ? u.GetString() : null;
+            var mime = doc.RootElement.TryGetProperty("mime_type", out var m) ? m.GetString() : null;
+            var size = doc.RootElement.TryGetProperty("file_size", out var s) && s.TryGetInt64(out var n) ? n : (long?)null;
+            if (url is null || !Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || size > maxBytes)
+            {
+                return null;
+            }
+
+            using var file = await client.GetAsync(uri, cancellationToken);
+            if (!file.IsSuccessStatusCode)
+            {
+                return null;
+            }
+
+            var bytes = await file.Content.ReadAsByteArrayAsync(cancellationToken);
+            return bytes.LongLength > maxBytes ? null : (bytes, mime ?? file.Content.Headers.ContentType?.MediaType ?? "application/octet-stream");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException && !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "WhatsApp media download failed");
+            return null;
+        }
+    }
+
     public Task<string?> SendTextReplyAsync(string phoneNumberId, string accessToken, string to, string message, string replyToMessageId, CancellationToken cancellationToken = default) =>
         SendAsync(WhatsAppSenderMode.Tenant, accessToken, phoneNumberId, ApiVersion, new
         {

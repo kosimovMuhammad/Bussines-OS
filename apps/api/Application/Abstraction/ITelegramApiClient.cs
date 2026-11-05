@@ -29,6 +29,9 @@ public interface ITelegramApiClient
 
     Task AnswerCallbackQueryAsync(string botToken, string callbackQueryId, CancellationToken cancellationToken = default);
 
+    // Upload a file (multipart). caption <= 1024 chars (ignored for stickers). Returns the new message_id.
+    Task<long?> SendMediaAsync(string botToken, long chatId, TelegramMediaKind kind, byte[] content, string fileName, string mimeType, string? caption, long? replyToMessageId, int? durationSec, CancellationToken cancellationToken = default);
+
     // file_id of the largest size of the user's current profile photo, or null when they have none / hide it.
     Task<string?> GetProfilePhotoFileIdAsync(string botToken, long userId, CancellationToken cancellationToken = default);
 

@@ -41,6 +41,9 @@ public interface IInstagramApiClient
     // sender_action react / unreact on a message. emoji == null removes the reaction.
     Task ReactAsync(string accessToken, string igUserId, string recipientIgsid, string messageId, string? emoji, CancellationToken cancellationToken = default);
 
+    // Sends a media attachment by URL (the URL must be publicly reachable by Meta). type: image | video | audio | file.
+    Task<string?> SendAttachmentAsync(string accessToken, string igUserId, string recipientIgsid, string type, string url, string? replyToMid, CancellationToken cancellationToken = default);
+
     // Public profile of a customer who messaged us (User Profile API: name, username, profile_pic, is_verified_user).
     // Any field may be null. profile_pic is a short-lived CDN URL - copy the image, never store the URL.
     Task<InstagramUserProfile> GetUserProfileAsync(string accessToken, string instagramScopedId, CancellationToken cancellationToken = default);

@@ -16,6 +16,7 @@ namespace BusinessOS.WebApi.Controllers;
 [RequireModule(ModuleName.Files)]
 public class FilesController(
     IFilesService filesService,
+    IMessageAttachmentService messageAttachments,
     ICurrentUserContext currentUser,
     IValidator<PresignUploadRequest> presignValidator,
     IValidator<ConfirmFileRequest> confirmValidator,
@@ -25,6 +26,11 @@ public class FilesController(
     public async Task<IActionResult> Presign(PresignUploadRequest request, CancellationToken ct)
     {
         await presignValidator.ValidateAndThrowAppAsync(request, ct);
+        if (request.Purpose == FilePurposes.MessageAttachment)
+        {
+            return Ok(await messageAttachments.PresignAsync(currentUser.CompanyId!, currentUser.UserId!, request, ct));
+        }
+
         return Ok(await filesService.PresignAsync(currentUser.CompanyId!, request, ct));
     }
 
@@ -32,6 +38,11 @@ public class FilesController(
     public async Task<IActionResult> Confirm(ConfirmFileRequest request, CancellationToken ct)
     {
         await confirmValidator.ValidateAndThrowAppAsync(request, ct);
+        if (request.Purpose == FilePurposes.MessageAttachment)
+        {
+            return Ok(await messageAttachments.ConfirmAsync(currentUser.CompanyId!, currentUser.UserId!, request, ct));
+        }
+
         return Ok(await filesService.ConfirmAsync(currentUser.CompanyId!, currentUser.UserId!, request, ct));
     }
 

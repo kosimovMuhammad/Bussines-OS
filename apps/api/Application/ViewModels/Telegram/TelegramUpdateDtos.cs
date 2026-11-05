@@ -64,3 +64,14 @@ public record TelegramMessageReaction(
 public record TelegramReactionType(
     [property: JsonPropertyName("type")] string Type,
     [property: JsonPropertyName("emoji")] string? Emoji);
+
+// How a file is sent through the Bot API (maps to sendPhoto / sendVideo / sendDocument / sendVoice / sendAudio / sendSticker).
+public enum TelegramMediaKind
+{
+    Photo,
+    Video,
+    Document,
+    Voice,
+    Audio,
+    Sticker,
+}

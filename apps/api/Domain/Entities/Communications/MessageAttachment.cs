@@ -21,5 +21,9 @@ public class MessageAttachment : ITenantScoped
     public int? Height { get; set; }
     // Provider-side file handle (Telegram file_id, WhatsApp media id) so the file can be re-fetched.
     public string? ProviderFileId { get; set; }
+
+    // Type == Link only.
+    public string? LinkUrl { get; set; }
+    public string? LinkTitle { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

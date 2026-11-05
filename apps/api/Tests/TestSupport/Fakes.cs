@@ -36,11 +36,20 @@ public class FakeFileStorageService : IFileStorageService
     public List<string> Uploaded { get; } = [];
     public List<string> Deleted { get; } = [];
 
+    public Dictionary<string, byte[]> Content { get; } = [];
+
     public Task UploadAsync(string key, byte[] content, string mimeType, CancellationToken cancellationToken = default)
     {
         Uploaded.Add(key);
+        Content[key] = content;
         return Task.CompletedTask;
     }
+
+    public Task<byte[]?> DownloadAsync(string key, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Content.TryGetValue(key, out var bytes) ? bytes : null);
+
+    public Task<long?> GetSizeAsync(string key, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Content.TryGetValue(key, out var bytes) ? (long?)bytes.Length : null);
 
     public Task DeleteAsync(string key, CancellationToken cancellationToken = default)
     {
@@ -190,6 +199,9 @@ public class FakeRealtimeNotifier : IRealtimeNotifier
 // NextSendException to the exact exception the real client would throw for that case.
 public class FakeWhatsAppClient : IWhatsAppClient
 {
+    public List<(string To, string Type, string Mime, string FileName, string? Caption, bool Voice, int Bytes)> SentMedia { get; } = [];
+    public (byte[] Content, string MimeType)? NextDownload { get; set; }
+
     // When true every send returns a distinct id (NextMessageId + counter), like a real provider.
     public bool UniqueIds { get; set; }
     private int idCounter;
@@ -282,6 +294,15 @@ public class FakeWhatsAppClient : IWhatsAppClient
     public Task<string?> GetVerifiedNameAsync(string accessToken, string phoneNumberId, CancellationToken cancellationToken = default) =>
         Task.FromResult<string?>(null);
 
+    public Task<string?> SendMediaMessageAsync(string phoneNumberId, string accessToken, string to, string type, byte[] content, string mimeType, string fileName, string? caption, bool isVoice, string? replyToMessageId, CancellationToken cancellationToken = default)
+    {
+        SentMedia.Add((to, type, mimeType, fileName, caption, isVoice, content.Length));
+        return NextSendException is not null ? throw NextSendException : Task.FromResult(NextId());
+    }
+
+    public Task<(byte[] Content, string MimeType)?> DownloadMediaAsync(string accessToken, string mediaId, long maxBytes, CancellationToken cancellationToken = default) =>
+        Task.FromResult(NextDownload);
+
     public Task<string?> SendTextReplyAsync(string phoneNumberId, string accessToken, string to, string message, string replyToMessageId, CancellationToken cancellationToken = default)
     {
         SentReplies.Add((to, message, replyToMessageId));
@@ -321,6 +342,10 @@ public class FakeWhatsAppClient : IWhatsAppClient
 
 public class FakeTelegramApiClient : ITelegramApiClient
 {
+    public bool UniqueIds { get; set; }
+    private long idCounter;
+    private long? NextId() => UniqueIds && NextMessageId is { } id ? id + ++idCounter : NextMessageId;
+
     public List<string> Calls { get; } = [];
     public Exception? NextActionException { get; set; }
 
@@ -339,7 +364,7 @@ public class FakeTelegramApiClient : ITelegramApiClient
     public Task<long?> SendMessageAsync(string botToken, long chatId, string text, CancellationToken cancellationToken = default)
     {
         SentMessages.Add((chatId, text));
-        return NextSendException is not null ? throw NextSendException : Task.FromResult(NextMessageId);
+        return NextSendException is not null ? throw NextSendException : Task.FromResult(NextId());
     }
 
     public Task SendMessageWithContactRequestAsync(string botToken, long chatId, string text, string buttonText, CancellationToken cancellationToken = default) =>
@@ -351,7 +376,7 @@ public class FakeTelegramApiClient : ITelegramApiClient
     public Task<long?> SendMessageAsync(string botToken, long chatId, string text, long? replyToMessageId, IReadOnlyList<IReadOnlyList<TelegramButton>>? buttons, CancellationToken cancellationToken = default)
     {
         Calls.Add($"send:{chatId}:{text}:reply={replyToMessageId}:buttons={buttons?.Sum(r => r.Count) ?? 0}");
-        return NextSendException is not null ? throw NextSendException : Task.FromResult(NextMessageId);
+        return NextSendException is not null ? throw NextSendException : Task.FromResult(NextId());
     }
 
     public Task EditMessageTextAsync(string botToken, long chatId, long messageId, string text, bool isCaption, CancellationToken cancellationToken = default) => Act($"edit:{chatId}:{messageId}:{text}:caption={isCaption}");
@@ -361,6 +386,15 @@ public class FakeTelegramApiClient : ITelegramApiClient
     public Task SetReactionAsync(string botToken, long chatId, long messageId, string? emoji, CancellationToken cancellationToken = default) => Act($"react:{chatId}:{messageId}:{emoji}");
 
     public Task PinMessageAsync(string botToken, long chatId, long messageId, bool pin, CancellationToken cancellationToken = default) => Act($"pin:{chatId}:{messageId}:{pin}");
+
+    public List<(TelegramMediaKind Kind, string Mime, string FileName, string? Caption, int Bytes)> SentMedia { get; } = [];
+
+    public Task<long?> SendMediaAsync(string botToken, long chatId, TelegramMediaKind kind, byte[] content, string fileName, string mimeType, string? caption, long? replyToMessageId, int? durationSec, CancellationToken cancellationToken = default)
+    {
+        SentMedia.Add((kind, mimeType, fileName, caption, content.Length));
+        Calls.Add($"media:{chatId}:{kind}:reply={replyToMessageId}:dur={durationSec}");
+        return NextSendException is not null ? throw NextSendException : Task.FromResult(NextId());
+    }
 
     public Task AnswerCallbackQueryAsync(string botToken, string callbackQueryId, CancellationToken cancellationToken = default) => Act($"answer:{callbackQueryId}");
 
@@ -423,6 +457,12 @@ public class FakeInstagramApiClient : IInstagramApiClient
     {
         SubscribedAccountIds.Add(igUserId);
         return Task.CompletedTask;
+    }
+
+    public Task<string?> SendAttachmentAsync(string accessToken, string igUserId, string recipientIgsid, string type, string url, string? replyToMid, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"attach:{recipientIgsid}:{type}:{url}");
+        return NextSendException is not null ? throw NextSendException : Task.FromResult(NextId());
     }
 
     public Task<string?> SendReplyAsync(string accessToken, string igUserId, string recipientIgsid, string text, string replyToMid, CancellationToken cancellationToken = default)
@@ -503,4 +543,19 @@ public class FakeRemoteImageDownloader : IRemoteImageDownloader
         Urls.Add(url);
         return Task.FromResult(Next);
     }
+}
+
+public class FakeAudioTranscoder : IAudioTranscoder
+{
+    public bool IsAvailable { get; set; } = true;
+    public int Converted { get; private set; }
+
+    public Task<byte[]?> ToOggOpusAsync(byte[] input, CancellationToken cancellationToken = default)
+    {
+        Converted++;
+        return Task.FromResult<byte[]?>(IsAvailable ? [0x4f, 0x67, 0x67, 0x53] : null);
+    }
+
+    public Task<AudioInfo?> AnalyzeAsync(byte[] input, CancellationToken cancellationToken = default) =>
+        Task.FromResult<AudioInfo?>(IsAvailable ? new AudioInfo(7, Convert.ToBase64String(new byte[64])) : null);
 }

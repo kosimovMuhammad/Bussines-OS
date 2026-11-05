@@ -79,6 +79,7 @@ public static class DependencyInjection
 
         services.AddHttpClient();
         services.AddSingleton<IRemoteImageDownloader, RemoteImageDownloader>();
+        services.AddSingleton<IAudioTranscoder, FfmpegAudioTranscoder>();
         services.Configure<WhatsAppPlatformOptions>(options =>
         {
             options.PhoneNumberId = configuration["WHATSAPP_PHONE_NUMBER_ID"] ?? string.Empty;

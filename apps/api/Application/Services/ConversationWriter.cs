@@ -156,7 +156,7 @@ public static class ConversationWriter
         {
             conversation.LastMessageId = message.Id;
             conversation.LastMessageAt = message.Timestamp;
-            conversation.LastMessagePreview = InboundMessagePreview.Truncate(message.Content);
+            conversation.LastMessagePreview = InboundMessagePreview.For(message);
         }
     }
 

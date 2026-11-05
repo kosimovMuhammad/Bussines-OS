@@ -23,6 +23,7 @@ public static class DependencyInjection
         services.AddScoped<IMessageActionsService, MessageActionsService>();
         services.AddScoped<IChannelGateway, ChannelGateway>();
         services.AddScoped<IChatEventPublisher, ChatEventPublisher>();
+        services.AddScoped<IMessageAttachmentService, MessageAttachmentService>();
         services.AddScoped<ISuggestReplyService, SuggestReplyService>();
         services.AddScoped<IInvoicingService, InvoicingService>();
         services.AddScoped<IFilesService, FilesService>();
