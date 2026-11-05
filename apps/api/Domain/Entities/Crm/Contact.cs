@@ -1,3 +1,4 @@
+using BusinessOS.Domain.Enums;
 using BusinessOS.Domain.Interfaces;
 
 namespace BusinessOS.Domain.Entities;
@@ -18,6 +19,7 @@ public class Contact : IActivityLoggable, IArchivable, IBranchScoped
     public string? Position { get; set; }
     public string? CompanyName { get; set; }
     public string? Notes { get; set; }
+    public NameSource NameSource { get; set; } = NameSource.Manual;
     public string? OwnerId { get; set; }
     public User? Owner { get; set; }
     public List<string> Tags { get; set; } = new();

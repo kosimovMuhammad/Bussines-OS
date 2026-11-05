@@ -1013,6 +1013,10 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("lastName");
 
+                    b.Property<int>("NameSource")
+                        .HasColumnType("integer")
+                        .HasColumnName("nameSource");
+
                     b.Property<string>("Notes")
                         .HasColumnType("text")
                         .HasColumnName("notes");
@@ -1154,6 +1158,10 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("assignedUserId");
 
+                    b.Property<string>("AvatarStorageKey")
+                        .HasColumnType("text")
+                        .HasColumnName("avatarStorageKey");
+
                     b.Property<int>("Channel")
                         .HasColumnType("integer")
                         .HasColumnName("channel");
@@ -1176,14 +1184,28 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("createdAt");
 
+                    b.Property<string>("ExternalDisplayName")
+                        .HasColumnType("text")
+                        .HasColumnName("externalDisplayName");
+
                     b.Property<string>("ExternalThreadId")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("externalThreadId");
 
+                    b.Property<string>("ExternalUsername")
+                        .HasColumnType("text")
+                        .HasColumnName("externalUsername");
+
                     b.Property<bool>("IsArchived")
                         .HasColumnType("boolean")
                         .HasColumnName("isArchived");
+
+                    b.Property<bool>("IsVerified")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("isVerified");
 
                     b.Property<DateTime?>("LastMessageAt")
                         .HasColumnType("timestamp with time zone")
@@ -1196,6 +1218,20 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.Property<string>("LastMessagePreview")
                         .HasColumnType("text")
                         .HasColumnName("lastMessagePreview");
+
+                    b.Property<int>("ProfileFetchAttempts")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("profileFetchAttempts");
+
+                    b.Property<DateTime?>("ProfileFetchedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("profileFetchedAt");
+
+                    b.Property<DateTime?>("ProfileNextAttemptAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("profileNextAttemptAt");
 
                     b.HasKey("Id");
 

@@ -35,6 +35,18 @@ public class Conversation : IContactBranchScoped
     public string? AssignedUserId { get; set; }
     public User? AssignedUser { get; set; }
 
+    // The other party's public profile on this channel (fetched from the provider by ProfileRefreshJob).
+    // Lives on the thread, not the contact: one contact can have an Instagram AND a Telegram thread with
+    // different names/avatars. Avatars are copied into our own storage (provider URLs expire).
+    public string? ExternalDisplayName { get; set; }
+    public string? ExternalUsername { get; set; }
+    public string? AvatarStorageKey { get; set; }
+    public bool IsVerified { get; set; }
+    public DateTime? ProfileFetchedAt { get; set; }
+    // Retry bookkeeping for the profile job: consecutive failures and the earliest next attempt.
+    public int ProfileFetchAttempts { get; set; }
+    public DateTime? ProfileNextAttemptAt { get; set; }
+
     public bool IsArchived { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

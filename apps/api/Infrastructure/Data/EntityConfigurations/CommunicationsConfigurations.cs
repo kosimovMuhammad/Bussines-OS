@@ -107,6 +107,9 @@ public class ConversationConfiguration : IEntityTypeConfiguration<Conversation>
 
         builder.Property(c => c.ChannelAccountId).IsRequired();
         builder.Property(c => c.ExternalThreadId).IsRequired();
+        // DB defaults so raw-SQL inserts (the backfill) that predate these columns stay valid.
+        builder.Property(c => c.IsVerified).HasDefaultValue(false);
+        builder.Property(c => c.ProfileFetchAttempts).HasDefaultValue(0);
 
         builder.HasIndex(c => new { c.CompanyId, c.Channel, c.ChannelAccountId, c.ExternalThreadId }).IsUnique();
         builder.HasIndex(c => new { c.CompanyId, c.LastMessageAt }).IsDescending(false, true);

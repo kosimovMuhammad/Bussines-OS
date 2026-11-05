@@ -132,6 +132,12 @@ public class ContactsService(IAppDbContext db, INotificationService notification
 
         var previousOwnerId = contact.OwnerId;
 
+        // A person typed the name: from now on a profile refresh must never overwrite it.
+        if ((request.FirstName is not null && request.FirstName != contact.FirstName) || (request.LastName is not null && request.LastName != contact.LastName))
+        {
+            contact.NameSource = NameSource.Manual;
+        }
+
         if (request.FirstName is not null) contact.FirstName = request.FirstName;
         if (request.LastName is not null) contact.LastName = request.LastName;
         if (request.Email is not null) contact.Email = request.Email;
