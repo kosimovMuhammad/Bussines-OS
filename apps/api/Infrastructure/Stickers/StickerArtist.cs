@@ -74,8 +74,8 @@ public class StickerArtist : IStickerImageFactory
                 ctx.DrawLine(Dark, 14, Arc(S / 2 + ex, ey + 14, 30, 200, 340, 12));
                 break;
             case Eyes.Shades:
-                ctx.Fill(Dark, new RectangularPolygon(S / 2 - ex - 52, ey - 28, 104, 60));
-                ctx.Fill(Dark, new RectangularPolygon(S / 2 + ex - 52, ey - 28, 104, 60));
+                ctx.Fill(Dark, new RectanglePolygon(S / 2 - ex - 52, ey - 28, 104, 60));
+                ctx.Fill(Dark, new RectanglePolygon(S / 2 + ex - 52, ey - 28, 104, 60));
                 ctx.DrawLine(Dark, 12, new PointF(S / 2 - 10, ey - 8), new PointF(S / 2 + 10, ey - 8));
                 break;
         }
@@ -135,8 +135,8 @@ public class StickerArtist : IStickerImageFactory
 
     private static void Envelope(IImageProcessingContext ctx)
     {
-        ctx.Fill(Blue, new RectangularPolygon(S * 0.1f, S * 0.24f, S * 0.8f, S * 0.54f));
-        ctx.Fill(Cream, new RectangularPolygon(S * 0.15f, S * 0.29f, S * 0.7f, S * 0.44f));
+        ctx.Fill(Blue, new RectanglePolygon(S * 0.1f, S * 0.24f, S * 0.8f, S * 0.54f));
+        ctx.Fill(Cream, new RectanglePolygon(S * 0.15f, S * 0.29f, S * 0.7f, S * 0.44f));
         ctx.DrawLine(Blue, 18, new PointF(S * 0.12f, S * 0.27f), new PointF(S / 2, S * 0.55f), new PointF(S * 0.88f, S * 0.27f));
     }
 
@@ -160,4 +160,14 @@ public class StickerArtist : IStickerImageFactory
 
         return points;
     }
+}
+
+// ImageSharp.Drawing 3 draws through a canvas; these two helpers keep the artwork code above readable.
+internal static class StickerDrawing
+{
+    public static void Fill(this IImageProcessingContext ctx, Color color, IPath path) =>
+        ctx.Paint(canvas => canvas.Fill(new SolidBrush(color), path));
+
+    public static void DrawLine(this IImageProcessingContext ctx, Color color, float width, params PointF[] points) =>
+        ctx.Paint(canvas => canvas.DrawLine(Pens.Solid(color, width), points));
 }
