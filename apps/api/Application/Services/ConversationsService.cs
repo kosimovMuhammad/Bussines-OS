@@ -238,6 +238,59 @@ public class ConversationsService(IAppDbContext db, IFileStorageService storage,
         return await GetAsync(companyId, userId, conversationId, cancellationToken);
     }
 
+    public async Task<ConversationDto> OpenAsync(string companyId, string userId, OpenConversationRequest request, CancellationToken cancellationToken = default)
+    {
+        var contact = await db.Contacts.FirstOrDefaultAsync(c => c.Id == request.ContactId && c.CompanyId == companyId, cancellationToken)
+            ?? throw new NotFoundException("Contact not found");
+
+        for (var attempt = 1; ; attempt++)
+        {
+            string account;
+            string thread;
+            switch (request.Channel)
+            {
+                case CommunicationChannel.Sms:
+                    account = await db.SmsAccounts.Where(a => a.CompanyId == companyId && a.IsActive).OrderByDescending(a => a.CreatedAt).Select(a => a.Id).FirstOrDefaultAsync(cancellationToken)
+                        ?? throw new CodedAppException("no_sms_account", "No SMS gateway is connected.", 422);
+                    thread = SmsPhone.Normalize(contact.Phone);
+                    break;
+                case CommunicationChannel.Whatsapp:
+                    account = await db.WhatsAppAccounts.Where(a => a.CompanyId == companyId && a.IsActive).OrderByDescending(a => a.CreatedAt).Select(a => a.Id).FirstOrDefaultAsync(cancellationToken)
+                        ?? throw new CodedAppException("no_whatsapp_account", "No WhatsApp account is connected.", 422);
+                    thread = string.IsNullOrWhiteSpace(contact.Phone) ? throw new BadRequestException("Contact has no phone number") : WhatsAppPhoneNumberNormalizer.NormalizeForMatching(contact.Phone);
+                    break;
+                case CommunicationChannel.Email:
+                    account = await db.OAuthConnections.Where(c => c.CompanyId == companyId && (c.Provider == OAuthProvider.Google || c.Provider == OAuthProvider.Microsoft))
+                            .OrderByDescending(c => c.UpdatedAt).Select(c => c.Id).FirstOrDefaultAsync(cancellationToken)
+                        ?? throw new CodedAppException("no_email_account", "No email account is connected.", 422);
+                    thread = string.IsNullOrWhiteSpace(contact.Email) ? throw new BadRequestException("Contact has no email address") : contact.Email.Trim().ToLowerInvariant();
+                    break;
+                case CommunicationChannel.ManualNote:
+                    account = ConversationWriter.ManualAccount;
+                    thread = contact.Id;
+                    break;
+                default:
+                    // Telegram / Instagram: a thread exists only after the customer wrote to the connected account.
+                    var existing = await db.Conversations.Where(c => c.CompanyId == companyId && c.ContactId == contact.Id && c.Channel == request.Channel)
+                        .OrderByDescending(c => c.LastMessageAt).Select(c => c.Id).FirstOrDefaultAsync(cancellationToken);
+                    return existing is null
+                        ? throw new CodedAppException("customer_must_message_first", $"{request.Channel} chats start when the customer writes first.", 422)
+                        : await GetAsync(companyId, userId, existing, cancellationToken);
+            }
+
+            var conversation = await ConversationWriter.FindOrAddAsync(db, companyId, request.Channel, account, thread, contact.Id, adoptLegacy: request.Channel is CommunicationChannel.Whatsapp or CommunicationChannel.Email, cancellationToken);
+            if (await InboundPersistence.TrySaveAsync(db, uniqueViolations, cancellationToken))
+            {
+                return await GetAsync(companyId, userId, conversation.Id, cancellationToken);
+            }
+
+            if (attempt >= 2)
+            {
+                throw new ConflictException("Could not open the conversation because of a concurrent update. Please try again.");
+            }
+        }
+    }
+
     public async Task<UnreadCountsDto> GetUnreadCountsAsync(string companyId, string userId, CancellationToken cancellationToken = default)
     {
         // Archived conversations don't count towards the tab badges.

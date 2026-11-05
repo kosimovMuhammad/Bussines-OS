@@ -192,3 +192,7 @@ public class ReportMessageRequestValidator : AbstractValidator<ReportMessageRequ
 {
     public ReportMessageRequestValidator() => RuleFor(x => x.Reason).NotEmpty().MaximumLength(1000);
 }
+
+// POST /conversations: start (or reopen) a thread with a contact on a channel that CRM users may open themselves
+// (Sms, Whatsapp, Email, ManualNote). Telegram/Instagram only exist once the customer wrote first (422 customer_must_message_first).
+public record OpenConversationRequest(string ContactId, CommunicationChannel Channel);

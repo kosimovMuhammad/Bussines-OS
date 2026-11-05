@@ -44,6 +44,7 @@ public interface IAppDbContext
     DbSet<TelegramAccount> TelegramAccounts { get; }
     DbSet<TelegramChatLink> TelegramChatLinks { get; }
     DbSet<InstagramAccount> InstagramAccounts { get; }
+    DbSet<SmsAccount> SmsAccounts { get; }
     DbSet<InstagramConversationLink> InstagramConversationLinks { get; }
     DbSet<AuditLog> AuditLogs { get; }
     DbSet<Invoice> Invoices { get; }

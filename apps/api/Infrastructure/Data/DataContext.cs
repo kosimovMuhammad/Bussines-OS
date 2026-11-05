@@ -40,6 +40,7 @@ public class DataContext(DbContextOptions<DataContext> options, ICurrentTenantCo
     public DbSet<TelegramAccount> TelegramAccounts => Set<TelegramAccount>();
     public DbSet<TelegramChatLink> TelegramChatLinks => Set<TelegramChatLink>();
     public DbSet<InstagramAccount> InstagramAccounts => Set<InstagramAccount>();
+    public DbSet<SmsAccount> SmsAccounts => Set<SmsAccount>();
     public DbSet<InstagramConversationLink> InstagramConversationLinks => Set<InstagramConversationLink>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
     public DbSet<Invoice> Invoices => Set<Invoice>();

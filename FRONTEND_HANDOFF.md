@@ -6,7 +6,7 @@ that introduced them; **nothing in an earlier section is removed when a later pa
 endpoints keep working).
 
 > **Deploy order:** the new endpoints need these EF migrations applied to the database first:
-> `InstagramUniqueActiveOnly`, `TelegramChatLinkPerBot`, `MakeConversationIdRequired`, `AddContactProfileFields`, `AddMessageActions`, `AddPendingAttachments`
+> `InstagramUniqueActiveOnly`, `TelegramChatLinkPerBot`, `MakeConversationIdRequired`, `AddContactProfileFields`, `AddMessageActions`, `AddPendingAttachments`, `AddSmsAccounts`
 > (plus whatever later parts add - see the section "Migrations" at the bottom).
 
 ---
@@ -144,6 +144,7 @@ is still emitted for every stored message. Richer events arrive with Part H.
 | `AddContactProfileFields` | profile columns on conversations, `contacts.nameSource` + conservative backfill |
 | `AddMessageActions` | `communications.buttonsJson`, `conversations.isBlocked*`, `message_reports` table |
 | `AddPendingAttachments` | `pending_attachments` table, `message_attachments.linkUrl/linkTitle` |
+| `AddSmsAccounts` | `sms_accounts` table |
 
 ## 6. Part D - message actions
 
@@ -268,3 +269,11 @@ Photos, videos, files, voice notes, audio and stickers from Telegram, WhatsApp a
 - `attachments[].type` can be `"Link"` (Instagram shared posts / reels / story mentions): `url` is the target link, `fileName` is its title - render a link card.
 - A message with only a file has `content: ""`; the conversation preview reads `[Photo]`, `[Video]`, `[Voice message]`, `[Sticker]`, `[File] name`, `[Link]`.
 - Forwarding a media message re-sends its file to the target channel (subject to that channel's limits - per-target failures are reported).
+
+## 8. Part F - SMS
+
+- Connect a gateway (Owner/Admin): `GET /sms/providers` (fields to render per provider, `verified`, notes), `POST /sms/accounts { provider: "OsonSms" | "SmsTo", senderId, credentials: { ... } }`, `GET /sms/accounts`, `DELETE /sms/accounts/{id}`. Secrets are never returned. `callbackUrl` on an account is what to register at the gateway for delivery reports.
+- **Start a thread**: `POST /conversations { contactId, channel }` -> `ConversationDto` (find-or-create). Works for `Sms`, `Whatsapp`, `Email`, `ManualNote`. `Telegram`/`Instagram` -> `422 customer_must_message_first` (the customer has to write first). Other codes: `no_sms_account`, `no_whatsapp_account`, `no_email_account`, `invalid_sms_number`.
+- Then send with the unified `POST /conversations/{id}/messages { text }`. SMS: max 1000 chars (`sms_too_long`), no attachments/replies/reactions (`channel_feature_not_supported`).
+- Status: `Queued -> Sent -> Delivered | Failed` (`MessageUpdated` event when the gateway reports). Inbound SMS is not available (no documented gateway webhook).
+- Migration: `AddSmsAccounts`. Provider details and open questions: `docs/SMS_PROVIDERS.md`.

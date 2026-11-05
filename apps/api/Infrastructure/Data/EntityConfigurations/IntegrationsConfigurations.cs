@@ -201,3 +201,21 @@ public class WebhookDeliveryLogConfiguration : IEntityTypeConfiguration<WebhookD
         builder.HasIndex(l => l.WebhookId);
     }
 }
+
+public class SmsAccountConfiguration : IEntityTypeConfiguration<SmsAccount>
+{
+    public void Configure(EntityTypeBuilder<SmsAccount> builder)
+    {
+        builder.ToTable("sms_accounts");
+
+        builder.HasOne(a => a.Company)
+            .WithMany()
+            .HasForeignKey(a => a.CompanyId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Property(a => a.EncryptedCredentials).IsRequired();
+        builder.Property(a => a.SenderId).IsRequired().HasMaxLength(32);
+        builder.HasIndex(a => a.CompanyId);
+        builder.HasIndex(a => a.WebhookSecret).IsUnique();
+    }
+}

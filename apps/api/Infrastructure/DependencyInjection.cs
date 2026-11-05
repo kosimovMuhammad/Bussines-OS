@@ -81,6 +81,8 @@ public static class DependencyInjection
         services.AddHttpClient();
         services.AddSingleton<IRemoteImageDownloader, RemoteImageDownloader>();
         services.AddSingleton<IAudioTranscoder, FfmpegAudioTranscoder>();
+        services.AddSingleton<ISmsProviderClient, BusinessOS.Infrastructure.Sms.OsonSmsClient>();
+        services.AddSingleton<ISmsProviderClient, BusinessOS.Infrastructure.Sms.SmsToClient>();
         services.AddSingleton<IStickerImageFactory, BusinessOS.Infrastructure.Stickers.StickerArtist>();
         services.Configure<WhatsAppPlatformOptions>(options =>
         {

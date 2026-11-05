@@ -46,7 +46,9 @@ public class ChannelGateway(
     IOutlookClient outlook,
     ITokenCipher tokenCipher,
     IFileStorageService storage,
-    IAudioTranscoder transcoder) : IChannelGateway
+    IAudioTranscoder transcoder,
+    IEnumerable<ISmsProviderClient>? smsClients = null,
+    Microsoft.Extensions.Configuration.IConfiguration? configuration = null) : IChannelGateway
 {
     // Telegram refuses deleteMessage for messages older than 48 hours.
     public static readonly TimeSpan TelegramDeleteWindow = TimeSpan.FromHours(48);
@@ -120,6 +122,33 @@ public class ChannelGateway(
                 return connection.Provider == OAuthProvider.Google
                     ? await gmail.SendEmailAsync(token, to, subject, message.Text, cancellationToken)
                     : await outlook.SendEmailAsync(token, to, subject, message.Text, cancellationToken);
+            }
+
+            case CommunicationChannel.Sms:
+            {
+                if (message.Attachment is not null)
+                {
+                    throw new ChannelFeatureNotSupportedException("Sms", "send_attachment");
+                }
+
+                if (message.Text.Length > 1000)
+                {
+                    throw new CodedAppException("sms_too_long", "An SMS can have at most 1000 characters.", 422);
+                }
+
+                var account = await db.SmsAccounts.IgnoreQueryFilters()
+                        .Where(a => a.CompanyId == conversation.CompanyId && a.IsActive)
+                        .OrderByDescending(a => a.Id == conversation.ChannelAccountId).ThenByDescending(a => a.CreatedAt)
+                        .FirstOrDefaultAsync(cancellationToken)
+                    ?? throw new BadRequestException("No SMS gateway connected. Connect one in Settings first");
+                var client = smsClients?.FirstOrDefault(c => c.Provider == account.Provider)
+                    ?? throw new ChannelFeatureNotSupportedException("Sms", "provider_" + account.Provider);
+                var phone = conversation.ExternalThreadId.StartsWith("legacy:", StringComparison.Ordinal) ? contact?.Phone : conversation.ExternalThreadId;
+                var to = SmsPhone.Normalize(phone);
+                var credentials = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(tokenCipher.Decrypt(account.EncryptedCredentials)) ?? [];
+                var publicUrl = configuration?["PUBLIC_URL"]?.TrimEnd('/');
+                var callback = string.IsNullOrEmpty(publicUrl) ? null : $"{publicUrl}/webhooks/sms/{account.WebhookSecret}";
+                return (await client.SendAsync(credentials, account.SenderId, to, message.Text, callback, cancellationToken)).MessageId;
             }
 
             case CommunicationChannel.ManualNote or CommunicationChannel.PhoneCall:

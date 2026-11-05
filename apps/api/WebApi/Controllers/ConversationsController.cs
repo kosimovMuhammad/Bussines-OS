@@ -25,6 +25,11 @@ public class ConversationsController(
     public async Task<IActionResult> List([FromQuery] QueryConversationsRequest query, CancellationToken ct) =>
         Ok(await conversations.ListAsync(currentUser.CompanyId!, currentUser.UserId!, query, ct));
 
+    // Start (or reopen) a thread with a contact on Sms / Whatsapp / Email / ManualNote.
+    [HttpPost]
+    public async Task<IActionResult> Open(OpenConversationRequest request, CancellationToken ct) =>
+        Ok(await conversations.OpenAsync(currentUser.CompanyId!, currentUser.UserId!, request, ct));
+
     // Per-channel unread badges for the tabs. Declared before {id} so "unread-counts" is not read as an id.
     [HttpGet("unread-counts")]
     public async Task<IActionResult> UnreadCounts(CancellationToken ct) =>
