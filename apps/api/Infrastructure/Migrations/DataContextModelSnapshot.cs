@@ -3307,6 +3307,11 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("phoneNumber");
 
+                    b.Property<string>("TelegramAccountId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("telegramAccountId");
+
                     b.Property<string>("TelegramFirstName")
                         .HasColumnType("text")
                         .HasColumnName("telegramFirstName");
@@ -3329,7 +3334,7 @@ namespace BusinessOS.Infrastructure.Migrations
 
                     b.HasIndex("ConversationId");
 
-                    b.HasIndex("CompanyId", "ChatId")
+                    b.HasIndex("CompanyId", "TelegramAccountId", "ChatId")
                         .IsUnique();
 
                     b.ToTable("telegram_chat_links", (string)null);

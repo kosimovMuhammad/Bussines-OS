@@ -82,7 +82,7 @@ public class TelegramChatLinkConfiguration : IEntityTypeConfiguration<TelegramCh
             .HasForeignKey(t => t.ConversationId)
             .OnDelete(DeleteBehavior.SetNull);
 
-        builder.HasIndex(t => new { t.CompanyId, t.ChatId }).IsUnique();
+        builder.HasIndex(t => new { t.CompanyId, t.TelegramAccountId, t.ChatId }).IsUnique();
         builder.HasIndex(t => t.ContactId);
         builder.HasIndex(t => t.ConversationId);
     }

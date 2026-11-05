@@ -112,11 +112,11 @@ public class InboundDedupeRaceTests
     public async Task TelegramFirstMessageRace_ChatLinkCreatedByConcurrentDelivery_MessageStillStoredOnce()
     {
         // Two "first messages" from a brand-new chat arrive together: both see no link, both insert
-        // one; the unique (companyId, chatId) index makes the loser fail. The retry must find the
+        // one; the unique (companyId, telegramAccountId, chatId) index makes the loser fail. The retry must find the
         // winner's link and store the message - not lose it, not throw, not duplicate the link.
         var race = new RaceOnce(@"
-            INSERT INTO telegram_chat_links (id, companyId, chatId, telegramUserId, linkMethod, createdAt)
-            VALUES ('winner-link', (SELECT id FROM companies LIMIT 1), 555, 9, 0, '2026-01-01 00:00:00')");
+            INSERT INTO telegram_chat_links (id, companyId, telegramAccountId, chatId, telegramUserId, linkMethod, createdAt)
+            VALUES ('winner-link', (SELECT id FROM companies LIMIT 1), (SELECT id FROM telegram_accounts LIMIT 1), 555, 9, 0, '2026-01-01 00:00:00')");
         using var db = new TestDb(race);
         var (account, notifier, service) = BuildTelegram(db);
 

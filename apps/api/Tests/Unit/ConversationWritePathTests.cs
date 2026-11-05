@@ -63,7 +63,11 @@ public class ConversationWritePathTests
         Assert.Equal(oldBot.Id, conversations[0].ChannelAccountId);
         Assert.Equal(newBot.Id, conversations[1].ChannelAccountId);
         Assert.Equal("via new bot", conversations[1].LastMessagePreview);
-        Assert.Equal(conversations[1].Id, Assert.Single(db.Context.TelegramChatLinks).ConversationId);
+        // One chat link PER BOT: the same Telegram user on two bots is two separate threads.
+        var links = db.Context.TelegramChatLinks.ToList();
+        Assert.Equal(2, links.Count);
+        Assert.Equal(conversations[1].Id, links.Single(l => l.TelegramAccountId == newBot.Id).ConversationId);
+        Assert.Equal(conversations[0].Id, links.Single(l => l.TelegramAccountId == oldBot.Id).ConversationId);
     }
 
     [Fact]

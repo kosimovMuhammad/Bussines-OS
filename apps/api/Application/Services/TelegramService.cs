@@ -82,11 +82,23 @@ public class TelegramService(
         var contact = await db.Contacts.SingleOrDefaultAsync(c => c.Id == request.ContactId && c.CompanyId == companyId, cancellationToken)
             ?? throw new NotFoundException("Contact not found");
 
-        var link = await db.TelegramChatLinks.SingleOrDefaultAsync(l => l.CompanyId == companyId && l.ContactId == contact.Id, cancellationToken)
-            ?? throw new BadRequestException("This contact has not started a conversation with the Telegram bot yet");
+        // A contact can have a chat with each of the company's bots; reply through the most recent one whose
+        // bot is still connected (a chat can only be answered by the bot it started with).
+        var links = await db.TelegramChatLinks.Where(l => l.CompanyId == companyId && l.ContactId == contact.Id)
+            .OrderByDescending(l => l.LinkedAt).ThenByDescending(l => l.CreatedAt).ToListAsync(cancellationToken);
+        if (links.Count == 0)
+        {
+            throw new BadRequestException("This contact has not started a conversation with the Telegram bot yet");
+        }
 
-        var account = await db.TelegramAccounts.Where(a => a.CompanyId == companyId && a.IsActive).OrderByDescending(a => a.CreatedAt).FirstOrDefaultAsync(cancellationToken)
-            ?? throw new BadRequestException("No Telegram bot connected. Connect a Telegram bot in Settings first");
+        var activeBots = await db.TelegramAccounts.Where(a => a.CompanyId == companyId && a.IsActive).OrderByDescending(a => a.CreatedAt).ToListAsync(cancellationToken);
+        if (activeBots.Count == 0)
+        {
+            throw new BadRequestException("No Telegram bot connected. Connect a Telegram bot in Settings first");
+        }
+
+        var link = links.FirstOrDefault(l => activeBots.Any(b => b.Id == l.TelegramAccountId)) ?? links[0];
+        var account = activeBots.FirstOrDefault(b => b.Id == link.TelegramAccountId) ?? activeBots[0];
 
         var botToken = tokenCipher.Decrypt(account.EncryptedBotToken);
 
@@ -167,14 +179,27 @@ public class TelegramService(
         logger.LogInformation(
             "Telegram webhook: received message {MessageId} from chat {ChatId}", message.MessageId, message.Chat.Id);
 
-        var link = await db.TelegramChatLinks.SingleOrDefaultAsync(
-            l => l.CompanyId == account.CompanyId && l.ChatId == message.Chat.Id, cancellationToken);
+        // Local first: the retry after a unique violation starts from a cleared change tracker, but an
+        // earlier step of this same attempt may already have added the link.
+        var link = db.TelegramChatLinks.Local.FirstOrDefault(l => l.CompanyId == account.CompanyId && l.TelegramAccountId == account.Id && l.ChatId == message.Chat.Id)
+            ?? await db.TelegramChatLinks.SingleOrDefaultAsync(
+                l => l.CompanyId == account.CompanyId && l.TelegramAccountId == account.Id && l.ChatId == message.Chat.Id, cancellationToken);
+
+        // A link that predates per-bot links and could not be attributed to a bot ("legacy") is adopted by the
+        // first bot that receives the chat.
+        link ??= await db.TelegramChatLinks.FirstOrDefaultAsync(
+            l => l.CompanyId == account.CompanyId && l.TelegramAccountId == "legacy" && l.ChatId == message.Chat.Id, cancellationToken);
+        if (link is not null)
+        {
+            link.TelegramAccountId = account.Id;
+        }
 
         if (link is null)
         {
             link = new TelegramChatLink
             {
                 CompanyId = account.CompanyId,
+                TelegramAccountId = account.Id,
                 ChatId = message.Chat.Id,
                 TelegramUserId = message.From?.Id ?? 0,
             };
