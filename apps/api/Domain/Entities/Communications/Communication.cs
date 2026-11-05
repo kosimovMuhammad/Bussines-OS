@@ -11,7 +11,8 @@ public class Communication : IContactBranchScoped
     public string? ContactId { get; set; }
     public Contact? Contact { get; set; }
 
-    // Nullable only while legacy rows are being backfilled; a later migration makes it required.
+    // Required in the database (MakeConversationIdRequired). The CLR type stays nullable only so a message can be
+    // built before ConversationWriter.Record attaches its conversation - always call Record before saving.
     public string? ConversationId { get; set; }
     public Conversation? Conversation { get; set; }
 

@@ -719,6 +719,7 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnName("content");
 
                     b.Property<string>("ConversationId")
+                        .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("conversationId");
 
@@ -4345,7 +4346,8 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.HasOne("BusinessOS.Domain.Entities.Conversation", "Conversation")
                         .WithMany("Messages")
                         .HasForeignKey("ConversationId")
-                        .OnDelete(DeleteBehavior.ClientNoAction);
+                        .OnDelete(DeleteBehavior.ClientNoAction)
+                        .IsRequired();
 
                     b.HasOne("BusinessOS.Domain.Entities.User", null)
                         .WithMany()

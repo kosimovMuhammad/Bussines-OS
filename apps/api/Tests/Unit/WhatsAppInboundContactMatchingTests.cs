@@ -159,7 +159,10 @@ public class CommunicationsServiceTenantIsolationTests
             var contact = new Contact { CompanyId = company.Id, FirstName = name };
             db.Context.Contacts.Add(contact);
             db.Context.SaveChanges();
-            var comm = new Communication { CompanyId = company.Id, ContactId = contact.Id, Channel = CommunicationChannel.ManualNote, Content = name };
+            var conversation = new Conversation { CompanyId = company.Id, ContactId = contact.Id, Channel = CommunicationChannel.ManualNote, ChannelAccountId = "manual", ExternalThreadId = contact.Id };
+            db.Context.Conversations.Add(conversation);
+            db.Context.SaveChanges();
+            var comm = new Communication { CompanyId = company.Id, ContactId = contact.Id, ConversationId = conversation.Id, Channel = CommunicationChannel.ManualNote, Content = name };
             db.Context.Communications.Add(comm);
             db.Context.SaveChanges();
             return (company, contact, comm);

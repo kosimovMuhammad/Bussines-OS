@@ -25,7 +25,7 @@ public class ConversationBackfillTests
     [Fact]
     public void EmptyDatabase_IsANoOp()
     {
-        using var db = new TestDb();
+        using var db = TestDb.WithLegacyCommunications();
         Backfill(db);
         Assert.Empty(All(db));
     }
@@ -33,7 +33,7 @@ public class ConversationBackfillTests
     [Fact]
     public void Telegram_OneConversationPerChatLink_MessagesAttached_LastMessageFilled()
     {
-        using var db = new TestDb();
+        using var db = TestDb.WithLegacyCommunications();
         var company = Company(db);
         var bot = db.Add(new TelegramAccount { CompanyId = company.Id, BotUsername = "b", EncryptedBotToken = "x" });
         var contact = Contact(db, company.Id);
@@ -60,7 +60,7 @@ public class ConversationBackfillTests
     [Fact]
     public void Instagram_LinkedAndUnlinkedLinks_BothGetConversations_UnlinkedKeepsPreview()
     {
-        using var db = new TestDb();
+        using var db = TestDb.WithLegacyCommunications();
         var company = Company(db);
         var account = db.Add(new InstagramAccount { CompanyId = company.Id, InstagramBusinessAccountId = "ig-1", Username = "shop", EncryptedAccessToken = "x" });
         var contact = Contact(db, company.Id);
@@ -86,7 +86,7 @@ public class ConversationBackfillTests
     [Fact]
     public void WhatsApp_PhoneVariantsCanonicalize_AndDuplicateContactsNeverCollide()
     {
-        using var db = new TestDb();
+        using var db = TestDb.WithLegacyCommunications();
         var company = Company(db);
         var account = db.Add(new WhatsAppAccount { CompanyId = company.Id, PhoneNumberId = "p", WabaId = "w", EncryptedAccessToken = "x" });
         var older = Contact(db, company.Id, phone: "+992 90 000 0001", createdDaysAgo: 5);
@@ -111,7 +111,7 @@ public class ConversationBackfillTests
     [Fact]
     public void EmailNotesCallsAndUnlinkedTelegramHistory_GetSensibleKeys()
     {
-        using var db = new TestDb();
+        using var db = TestDb.WithLegacyCommunications();
         var company = Company(db);
         var withEmail = Contact(db, company.Id, email: "Jamshed@Example.COM");
         var noLink = Contact(db, company.Id);
@@ -138,7 +138,7 @@ public class ConversationBackfillTests
     [Fact]
     public void Idempotent_SecondAndThirdRunChangeNothing()
     {
-        using var db = new TestDb();
+        using var db = TestDb.WithLegacyCommunications();
         var company = Company(db);
         db.Add(new TelegramAccount { CompanyId = company.Id, BotUsername = "b", EncryptedBotToken = "x" });
         var contact = Contact(db, company.Id, phone: "+992900000001");
@@ -159,7 +159,7 @@ public class ConversationBackfillTests
     [Fact]
     public void NewMessagesAfterBackfill_AreLeftAlone_AndALaterRunOnlyPicksUpUnassignedOnes()
     {
-        using var db = new TestDb();
+        using var db = TestDb.WithLegacyCommunications();
         var company = Company(db);
         var contact = Contact(db, company.Id);
         Msg(db, company.Id, contact.Id, CommunicationChannel.ManualNote, "old", 1, null);
@@ -184,7 +184,7 @@ public class ConversationBackfillTests
     [Fact]
     public void MultiBot_UsesOldestActiveAccount_NotAnInactiveOlderOne()
     {
-        using var db = new TestDb();
+        using var db = TestDb.WithLegacyCommunications();
         var company = Company(db);
         db.Add(new TelegramAccount { CompanyId = company.Id, BotUsername = "dead", EncryptedBotToken = "x", IsActive = false, CreatedAt = DateTime.UtcNow.AddDays(-30) });
         var oldestActive = db.Add(new TelegramAccount { CompanyId = company.Id, BotUsername = "old", EncryptedBotToken = "x", CreatedAt = DateTime.UtcNow.AddDays(-10) });
@@ -200,7 +200,7 @@ public class ConversationBackfillTests
     [Fact]
     public void TenantIsolation_SameChatIdInTwoCompanies_NeverCrossesCompanies()
     {
-        using var db = new TestDb();
+        using var db = TestDb.WithLegacyCommunications();
         var a = Company(db);
         var b = Company(db);
         var botA = db.Add(new TelegramAccount { CompanyId = a.Id, BotUsername = "a", EncryptedBotToken = "x" });
@@ -233,7 +233,7 @@ public class ConversationBackfillTests
     [Fact]
     public void MessagesWithoutAContact_AreLeftUnassigned_NotGuessed()
     {
-        using var db = new TestDb();
+        using var db = TestDb.WithLegacyCommunications();
         var company = Company(db);
         db.Context.Communications.Add(new Communication { CompanyId = company.Id, ContactId = null, Channel = CommunicationChannel.Email, Content = "x" });
         db.Context.SaveChanges();
@@ -241,21 +241,21 @@ public class ConversationBackfillTests
         Backfill(db);
 
         Assert.Empty(All(db));
-        Assert.Null(db.Context.Communications.IgnoreQueryFilters().Single().ConversationId);
+        Assert.Equal(1, db.Context.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS Value FROM communications WHERE \"conversationId\" IS NULL").Single());
     }
 
     [Fact]
     public void NoMessageContentIsEverChanged_AndNothingIsDeleted()
     {
-        using var db = new TestDb();
+        using var db = TestDb.WithLegacyCommunications();
         var company = Company(db);
         var contact = Contact(db, company.Id);
         Msg(db, company.Id, contact.Id, CommunicationChannel.ManualNote, "  keep   exactly  ", 1, null);
-        var before = db.Context.Communications.IgnoreQueryFilters().AsNoTracking().Single();
+        var before = db.Context.Communications.IgnoreQueryFilters().AsNoTracking().Select(c => new { c.Content, c.Timestamp, c.Status, c.ProviderMessageId }).Single();
 
         Backfill(db);
 
-        var after = db.Context.Communications.IgnoreQueryFilters().AsNoTracking().Single();
+        var after = db.Context.Communications.IgnoreQueryFilters().AsNoTracking().Select(c => new { c.Content, c.Timestamp, c.Status, c.ProviderMessageId }).Single();
         Assert.Equal(before.Content, after.Content);
         Assert.Equal(before.Timestamp, after.Timestamp);
         Assert.Equal(before.Status, after.Status);
@@ -266,7 +266,7 @@ public class ConversationBackfillTests
     [Fact]
     public void LongMessage_PreviewIsTruncatedLikeTheRuntime()
     {
-        using var db = new TestDb();
+        using var db = TestDb.WithLegacyCommunications();
         var company = Company(db);
         var contact = Contact(db, company.Id);
         Msg(db, company.Id, contact.Id, CommunicationChannel.ManualNote, new string('x', 200), 1, null);

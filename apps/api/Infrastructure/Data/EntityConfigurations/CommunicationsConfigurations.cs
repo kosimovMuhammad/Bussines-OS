@@ -31,10 +31,12 @@ public class CommunicationConfiguration : IEntityTypeConfiguration<Communication
         // order Postgres processes them (RESTRICT is immediate and would make that order-dependent).
         // EF-side it must be ClientNoAction: plain NoAction makes EF null the FK of TRACKED messages
         // when their conversation is removed, silently orphaning the history.
-        // Nullable only until the backfill migration has run (a later migration makes it required).
+        // Required since MakeConversationIdRequired: every message belongs to a conversation (the CLR property
+        // stays nullable only so a Communication can be built before ConversationWriter.Record attaches it).
         builder.HasOne(cm => cm.Conversation)
             .WithMany(c => c.Messages)
             .HasForeignKey(cm => cm.ConversationId)
+            .IsRequired()
             .OnDelete(DeleteBehavior.ClientNoAction);
 
         builder.HasOne(cm => cm.SenderUser)

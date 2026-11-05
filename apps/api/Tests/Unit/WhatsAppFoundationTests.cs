@@ -453,9 +453,11 @@ public class WhatsAppAccountLifecycleTests
         var account = AddAccount(db, company.Id);
         var contact = new Contact { CompanyId = company.Id, FirstName = "A", Phone = "+992900000001" };
         db.Context.Contacts.Add(contact);
+        var conversation = new Conversation { CompanyId = company.Id, ContactId = contact.Id, Channel = CommunicationChannel.Whatsapp, ChannelAccountId = account.Id, ExternalThreadId = "992900000001" };
+        db.Context.Conversations.Add(conversation);
         db.Context.Communications.Add(new Communication
         {
-            CompanyId = company.Id, ContactId = contact.Id, Channel = CommunicationChannel.Whatsapp,
+            CompanyId = company.Id, ContactId = contact.Id, ConversationId = conversation.Id, Channel = CommunicationChannel.Whatsapp,
             Direction = CommunicationDirection.Inbound, Content = "hi", ProviderMessageId = "wamid.1",
         });
         db.Context.SaveChanges();
