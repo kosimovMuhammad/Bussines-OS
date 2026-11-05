@@ -29,6 +29,9 @@ public static class DependencyInjection
         services.AddScoped<ISmsService, SmsService>();
         services.AddScoped<IEmailSyncService, EmailSyncService>();
         services.AddScoped<IConversationAccess, ConversationAccess>();
+        services.AddSingleton<IPresenceTracker, PresenceTracker>();
+        services.AddSingleton<ICallService, CallService>();
+        services.AddScoped<ICallHistoryService, CallHistoryService>();
         services.AddScoped<ISuggestReplyService, SuggestReplyService>();
         services.AddScoped<IInvoicingService, InvoicingService>();
         services.AddScoped<IFilesService, FilesService>();

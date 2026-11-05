@@ -15,6 +15,16 @@ namespace BusinessOS.Tests.Unit;
 // with the same visibility rules as REST. The hub is driven directly with small fakes for the SignalR plumbing.
 public class MessagingHubTests
 {
+    private sealed class NoCalls : ICallService
+    {
+        public Task<CallInviteResult> InviteAsync(CallActor caller, string toUserId, bool video, CancellationToken cancellationToken = default) => Task.FromResult(new CallInviteResult(false, null, "n/a", 0));
+        public Task AcceptAsync(CallActor actor, string callId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task RejectAsync(CallActor actor, string callId, bool busy, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task EndAsync(CallActor actor, string callId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task<bool> RelayAsync(CallActor actor, string callId, string name, object payload, CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task ConnectionLostAsync(string companyId, string userId, string connectionId, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+
     private sealed class FakeContext(string connectionId, ClaimsPrincipal user) : HubCallerContext
     {
         public override string ConnectionId => connectionId;
@@ -106,7 +116,7 @@ public class MessagingHubTests
             var claims = new List<Claim> { new("companyId", Company.Id), new("sub", user.Id), new("role", user.Role.ToString()) };
             if (branch is not null) claims.Add(new Claim("branchId", branch));
             var context = new FakeContext(connectionId, new ClaimsPrincipal(new ClaimsIdentity(claims, "test")));
-            return new MessagingHub(Services.GetRequiredService<IServiceScopeFactory>()) { Context = context, Groups = Groups, Clients = Clients };
+            return new MessagingHub(Services.GetRequiredService<IServiceScopeFactory>(), new NoCalls(), new PresenceTracker()) { Context = context, Groups = Groups, Clients = Clients };
         }
 
         public Conversation Conv(Contact? contact, string thread = "t")
@@ -140,7 +150,7 @@ public class MessagingHubTests
         Assert.Contains(("conn-2", $"company:{f.Company.Id}:branch:{f.North.Id}"), f.Groups.Members);
         Assert.DoesNotContain(("conn-2", $"company:{f.Company.Id}:owners"), f.Groups.Members);
 
-        var anonymous = new MessagingHub(f.Services.GetRequiredService<IServiceScopeFactory>()) { Context = new FakeContext("c", new ClaimsPrincipal(new ClaimsIdentity())), Groups = f.Groups, Clients = f.Clients };
+        var anonymous = new MessagingHub(f.Services.GetRequiredService<IServiceScopeFactory>(), new NoCalls(), new PresenceTracker()) { Context = new FakeContext("c", new ClaimsPrincipal(new ClaimsIdentity())), Groups = f.Groups, Clients = f.Clients };
         await anonymous.OnConnectedAsync();
         Assert.True(((FakeContext)anonymous.Context).Aborted);
     }

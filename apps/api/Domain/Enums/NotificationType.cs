@@ -13,4 +13,5 @@ public enum NotificationType
     RoleChanged,
     DealStageChanged,
     NewMessage,
+    MissedCall,
 }

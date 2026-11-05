@@ -34,6 +34,7 @@ public class DataContext(DbContextOptions<DataContext> options, ICurrentTenantCo
     public DbSet<MessageReaction> MessageReactions => Set<MessageReaction>();
     public DbSet<MessageHiddenForUser> MessageHiddenForUsers => Set<MessageHiddenForUser>();
     public DbSet<MessageReport> MessageReports => Set<MessageReport>();
+    public DbSet<CallLog> CallLogs => Set<CallLog>();
     public DbSet<PendingAttachment> PendingAttachments => Set<PendingAttachment>();
     public DbSet<OAuthConnection> OAuthConnections => Set<OAuthConnection>();
     public DbSet<WhatsAppAccount> WhatsAppAccounts => Set<WhatsAppAccount>();

@@ -291,3 +291,20 @@ public class PendingAttachmentConfiguration : IEntityTypeConfiguration<PendingAt
         builder.HasIndex(a => a.ExpiresAt);
     }
 }
+
+public class CallLogConfiguration : IEntityTypeConfiguration<CallLog>
+{
+    public void Configure(EntityTypeBuilder<CallLog> builder)
+    {
+        builder.ToTable("call_logs");
+
+        builder.HasOne<Company>().WithMany().HasForeignKey(c => c.CompanyId).OnDelete(DeleteBehavior.Cascade);
+        // A call record outlives nothing of a deleted user: removing the user removes their call history.
+        builder.HasOne(c => c.CallerUser).WithMany().HasForeignKey(c => c.CallerUserId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(c => c.CalleeUser).WithMany().HasForeignKey(c => c.CalleeUserId).OnDelete(DeleteBehavior.Cascade);
+
+        builder.Property(c => c.EndReason).HasMaxLength(32);
+        builder.HasIndex(c => new { c.CompanyId, c.CallerUserId, c.StartedAt });
+        builder.HasIndex(c => new { c.CompanyId, c.CalleeUserId, c.StartedAt });
+    }
+}

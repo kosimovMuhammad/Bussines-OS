@@ -20,11 +20,12 @@ namespace BusinessOS.Infrastructure.Realtime;
 // MessageDeleted, ReactionChanged, MessagePinned, ConversationUpdated, UnreadCountsChanged, ContactProfileUpdated,
 // Typing, ReadReceipt.
 //
-// Client -> server methods: JoinConversation(id), LeaveConversation(id), Typing(id), MarkRead(id, messageId?).
+// Client -> server methods: JoinConversation(id), LeaveConversation(id), Typing(id), MarkRead(id, messageId?), and the call
+// signaling set CallInvite / CallAccept / CallReject / CallBusy / CallEnd / SdpOffer / SdpAnswer / IceCandidate.
 // Every method re-checks that the caller may see that conversation (same rules as the REST API - IConversationAccess);
 // a conversation the caller cannot see answers exactly like one that does not exist.
 [Authorize]
-public class MessagingHub(IServiceScopeFactory scopeFactory) : Hub
+public class MessagingHub(IServiceScopeFactory scopeFactory, ICallService calls, IPresenceTracker presence) : Hub
 {
     private const string JoinedKey = "joinedConversations";
 
@@ -38,6 +39,7 @@ public class MessagingHub(IServiceScopeFactory scopeFactory) : Hub
         }
 
         var (companyId, userId, role, branchId) = identity;
+        presence.Connected(companyId, userId, Context.ConnectionId);
         await Groups.AddToGroupAsync(Context.ConnectionId, GroupNames.All(companyId));
         await Groups.AddToGroupAsync(Context.ConnectionId, GroupNames.User(companyId, userId));
         if (role == Role.Owner)
@@ -57,6 +59,49 @@ public class MessagingHub(IServiceScopeFactory scopeFactory) : Hub
 
         await base.OnConnectedAsync();
     }
+
+    public override async Task OnDisconnectedAsync(Exception? exception)
+    {
+        var identity = Identify();
+        if (identity is not null)
+        {
+            presence.Disconnected(identity.CompanyId, identity.UserId, Context.ConnectionId);
+            await calls.ConnectionLostAsync(identity.CompanyId, identity.UserId, Context.ConnectionId);
+        }
+
+        await base.OnDisconnectedAsync(exception);
+    }
+
+    // ------------------------------------------------------------------ internal calls (WebRTC signaling)
+    // Events to the other side: CallInvite, CallAccept, CallReject, CallBusy, CallEnd, CallTimeout, CallAnsweredElsewhere,
+    // SdpOffer, SdpAnswer, IceCandidate. See CallService for the lifecycle.
+
+    // Returns { ok, callId, reason, timeoutSec }; reason = offline | busy | already_in_call | user_not_found | cannot_call_yourself.
+    public Task<CallInviteResult> CallInvite(string toUserId, bool video = false) =>
+        Identify() is { } id ? calls.InviteAsync(Actor(id), toUserId, video, Context.ConnectionAborted) : Task.FromResult(new CallInviteResult(false, null, "unauthorized", 0));
+
+    public Task CallAccept(string callId) => With(id => calls.AcceptAsync(Actor(id), callId, Context.ConnectionAborted));
+
+    public Task CallReject(string callId) => With(id => calls.RejectAsync(Actor(id), callId, busy: false, Context.ConnectionAborted));
+
+    // Automatic "I am in another call" answer from the callee's client.
+    public Task CallBusy(string callId) => With(id => calls.RejectAsync(Actor(id), callId, busy: true, Context.ConnectionAborted));
+
+    public Task CallEnd(string callId) => With(id => calls.EndAsync(Actor(id), callId, Context.ConnectionAborted));
+
+    public Task<bool> SdpOffer(string callId, string sdp) => Relay(callId, "SdpOffer", new { sdp });
+
+    public Task<bool> SdpAnswer(string callId, string sdp) => Relay(callId, "SdpAnswer", new { sdp });
+
+    // candidate = the RTCIceCandidateInit object ({ candidate, sdpMid, sdpMLineIndex, usernameFragment }).
+    public Task<bool> IceCandidate(string callId, System.Text.Json.JsonElement candidate) => Relay(callId, "IceCandidate", candidate);
+
+    private Task<bool> Relay(string callId, string name, object payload) =>
+        Identify() is { } id ? calls.RelayAsync(Actor(id), callId, name, payload, Context.ConnectionAborted) : Task.FromResult(false);
+
+    private Task With(Func<Identity, Task> action) => Identify() is { } id ? action(id) : Task.CompletedTask;
+
+    private CallActor Actor(Identity id) => new(id.CompanyId, id.UserId, Context.ConnectionId);
 
     // The user opened a chat: from now on they receive Typing / ReadReceipt for it. Returns false when it does not exist
     // or is not visible to them.

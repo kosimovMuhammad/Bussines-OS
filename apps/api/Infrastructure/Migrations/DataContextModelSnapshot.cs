@@ -645,6 +645,69 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.ToTable("calendar_sync_tokens", (string)null);
                 });
 
+            modelBuilder.Entity("BusinessOS.Domain.Entities.CallLog", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime?>("AnsweredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("answeredAt");
+
+                    b.Property<string>("CalleeUserId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("calleeUserId");
+
+                    b.Property<string>("CallerUserId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("callerUserId");
+
+                    b.Property<string>("CompanyId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("companyId");
+
+                    b.Property<int?>("DurationSec")
+                        .HasColumnType("integer")
+                        .HasColumnName("durationSec");
+
+                    b.Property<string>("EndReason")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("endReason");
+
+                    b.Property<DateTime?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("endedAt");
+
+                    b.Property<bool>("IsVideo")
+                        .HasColumnType("boolean")
+                        .HasColumnName("isVideo");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("startedAt");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer")
+                        .HasColumnName("status");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CalleeUserId");
+
+                    b.HasIndex("CallerUserId");
+
+                    b.HasIndex("CompanyId", "CalleeUserId", "StartedAt");
+
+                    b.HasIndex("CompanyId", "CallerUserId", "StartedAt");
+
+                    b.ToTable("call_logs", (string)null);
+                });
+
             modelBuilder.Entity("BusinessOS.Domain.Entities.Category", b =>
                 {
                     b.Property<string>("Id")
@@ -4587,6 +4650,31 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.Navigation("Company");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.CallLog", b =>
+                {
+                    b.HasOne("BusinessOS.Domain.Entities.User", "CalleeUser")
+                        .WithMany()
+                        .HasForeignKey("CalleeUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BusinessOS.Domain.Entities.User", "CallerUser")
+                        .WithMany()
+                        .HasForeignKey("CallerUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BusinessOS.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("CalleeUser");
+
+                    b.Navigation("CallerUser");
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.Category", b =>

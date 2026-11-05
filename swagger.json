@@ -1592,6 +1592,55 @@
         }
       }
     },
+    "/calls/history": {
+      "get": {
+        "tags": [
+          "Calls"
+        ],
+        "parameters": [
+          {
+            "name": "withUserId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "before",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "default": 50
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/calls/ice-servers": {
+      "get": {
+        "tags": [
+          "Calls"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/categories": {
       "get": {
         "tags": [
@@ -2855,6 +2904,35 @@
             "description": "OK"
           }
         }
+      },
+      "post": {
+        "tags": [
+          "Conversations"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenConversationRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenConversationRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/OpenConversationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
       }
     },
     "/conversations/unread-counts": {
@@ -3650,6 +3728,30 @@
             }
           }
         },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/email/sync/status": {
+      "get": {
+        "tags": [
+          "EmailSync"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/email/sync": {
+      "post": {
+        "tags": [
+          "EmailSync"
+        ],
         "responses": {
           "200": {
             "description": "OK"
@@ -7215,6 +7317,103 @@
         }
       }
     },
+    "/sms/providers": {
+      "get": {
+        "tags": [
+          "Sms"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/sms/accounts": {
+      "get": {
+        "tags": [
+          "Sms"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Sms"
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectSmsAccountRequest"
+              }
+            },
+            "text/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectSmsAccountRequest"
+              }
+            },
+            "application/*+json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConnectSmsAccountRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/sms/accounts/{id}": {
+      "delete": {
+        "tags": [
+          "Sms"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/webhooks/sms/{secret}": {
+      "post": {
+        "tags": [
+          "SmsWebhook"
+        ],
+        "parameters": [
+          {
+            "name": "secret",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/stickers/packs": {
       "get": {
         "tags": [
@@ -10309,6 +10508,24 @@
         },
         "additionalProperties": false
       },
+      "ConnectSmsAccountRequest": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "senderId": {
+            "type": "string"
+          },
+          "credentials": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "ConnectTelegramAccountRequest": {
         "type": "object",
         "properties": {
@@ -11327,9 +11544,22 @@
           "InviteAccepted",
           "RoleChanged",
           "DealStageChanged",
-          "NewMessage"
+          "NewMessage",
+          "MissedCall"
         ],
         "type": "string"
+      },
+      "OpenConversationRequest": {
+        "type": "object",
+        "properties": {
+          "contactId": {
+            "type": "string"
+          },
+          "channel": {
+            "$ref": "#/components/schemas/CommunicationChannel"
+          }
+        },
+        "additionalProperties": false
       },
       "PaymentMethod": {
         "enum": [

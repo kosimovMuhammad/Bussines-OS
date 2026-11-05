@@ -6,7 +6,7 @@ that introduced them; **nothing in an earlier section is removed when a later pa
 endpoints keep working).
 
 > **Deploy order:** the new endpoints need these EF migrations applied to the database first:
-> `InstagramUniqueActiveOnly`, `TelegramChatLinkPerBot`, `MakeConversationIdRequired`, `AddContactProfileFields`, `AddMessageActions`, `AddPendingAttachments`, `AddSmsAccounts`, `AddInboundEmail`
+> `InstagramUniqueActiveOnly`, `TelegramChatLinkPerBot`, `MakeConversationIdRequired`, `AddContactProfileFields`, `AddMessageActions`, `AddPendingAttachments`, `AddSmsAccounts`, `AddInboundEmail`, `AddCallLogs`
 > (plus whatever later parts add - see the section "Migrations" at the bottom).
 
 ---
@@ -146,6 +146,7 @@ is still emitted for every stored message. Richer events arrive with Part H.
 | `AddPendingAttachments` | `pending_attachments` table, `message_attachments.linkUrl/linkTitle` |
 | `AddSmsAccounts` | `sms_accounts` table |
 | `AddInboundEmail` | mailbox sync cursor columns, email subject/html/Message-ID on communications |
+| `AddCallLogs` | `call_logs` table |
 
 ## 6. Part D - message actions
 
@@ -316,3 +317,13 @@ Connect with the JWT as `?access_token=`. Events are delivered to the **people w
 Reconnects drop group membership: call `JoinConversation` again for the open chat after `onreconnected`.
 
 Scale-out: set `REDIS_CONNECTION_STRING` on every API instance (Redis backplane; off by default). `docker-compose.yml` has a Redis service.
+
+## 11. Part I - internal calls (user <-> user, WebRTC)
+
+Full description: `docs/CALLS.md`. Summary for the client:
+- **Hub methods:** `CallInvite(toUserId, video) -> { ok, callId, reason, timeoutSec }`, `CallAccept(callId)`, `CallReject(callId)`, `CallBusy(callId)`, `CallEnd(callId)`, `SdpOffer(callId, sdp) -> bool`, `SdpAnswer(callId, sdp) -> bool`, `IceCandidate(callId, candidate) -> bool`.
+- **Events:** `CallInvite {callId, fromUserId, fromName, video, at, timeoutSec}` (ring!), `CallAccept {callId, byUserId}`, `CallReject {callId, userId}`, `CallBusy {callId, userId}`, `CallEnd {callId, reason, durationSec?, by}`, `CallTimeout {callId, reason, by}`, `CallAnsweredElsewhere {callId}` (stop ringing on this tab), and relayed `SdpOffer` / `SdpAnswer` / `IceCandidate` as `{ callId, fromUserId, data }` (`data` = `{ sdp }` or the candidate object).
+- **Who sends the offer:** the caller, after `CallAccept`. Callee answers with `SdpAnswer`. Both trickle `IceCandidate`s.
+- `GET /calls/ice-servers` -> `{ iceServers, ttlSeconds, expiresAt }` for `RTCPeerConnection`. `GET /calls/history?withUserId=&before=&limit=` for the call list. A missed call also creates an in-app notification of type `MissedCall` (`relatedEntityType: "CallLog"`).
+- Calling customers on Telegram/Instagram/WhatsApp is not possible through their APIs.
+- Migration: `AddCallLogs` (`call_logs`).
