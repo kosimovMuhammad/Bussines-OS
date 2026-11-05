@@ -20,7 +20,8 @@ public class TelegramService(
     INotificationService notifications,
     ILogger<TelegramService> logger,
     IUniqueViolationDetector uniqueViolations,
-    IChatEventPublisher? events = null) : ITelegramService
+    IChatEventPublisher? events = null,
+    IInboundMediaStore? media = null) : ITelegramService
 {
     private const string WelcomeMessage = "Салом! Барои робита бо мо, лутфан рақами телефони худро мубодила кунед.";
     private const string ContactButtonText = "Ба мо рақами худро фиристед";
@@ -237,7 +238,7 @@ public class TelegramService(
             var botToken = tokenCipher.Decrypt(account.EncryptedBotToken);
             await client.SendMessageWithContactRequestAsync(botToken, message.Chat.Id, WelcomeMessage, ContactButtonText, cancellationToken);
         }
-        else if (!string.IsNullOrEmpty(message.Text))
+        else if (!string.IsNullOrEmpty(message.Text) || HasMedia(message))
         {
             created = await HandlePlainTextAsync(account, link, message, cancellationToken);
         }
@@ -257,6 +258,11 @@ public class TelegramService(
                 var contactName = $"{contact.FirstName} {contact.LastName}".Trim();
                 await notifications.NotifyAsync(communication.CompanyId, contact.OwnerId, NotificationType.NewMessage,
                     "New Telegram message", $"{contactName}: {InboundMessagePreview.Truncate(communication.Content)}", "Contact", contact.Id, cancellationToken);
+            }
+
+            if (events is not null)
+            {
+                await events.MessageAsync("MessageCreated", communication.CompanyId, communication.Id, cancellationToken);
             }
         }
 
@@ -509,12 +515,13 @@ public class TelegramService(
             ContactId = link.ContactId,
             Channel = CommunicationChannel.Telegram,
             Direction = CommunicationDirection.Inbound,
-            Content = message.Text ?? string.Empty,
+            Content = message.Text ?? message.Caption ?? string.Empty,
             ProviderMessageId = providerMessageId,
             Status = CommunicationStatus.Received,
             Timestamp = DateTimeOffset.FromUnixTimeSeconds(message.Date).UtcDateTime,
             SenderExternalId = message.From?.Id.ToString(),
         };
+        await AttachMediaAsync(account, message, communication, cancellationToken);
         db.Communications.Add(communication);
 
         // The conversation lives on the bot that ACTUALLY received this webhook (known from the webhook
@@ -530,6 +537,65 @@ public class TelegramService(
         conversation.ExternalDisplayName = fullName.Length > 0 ? fullName : conversation.ExternalDisplayName;
 
         return (communication, contact);
+    }
+
+    private static bool HasMedia(TelegramMessage m) =>
+        m.Photo is { Count: > 0 } || m.Document is not null || m.Voice is not null || m.Video is not null || m.Audio is not null
+        || m.Sticker is not null || m.VideoNote is not null || m.Animation is not null;
+
+    // Copies the customer's file(s) into our storage (Bot API: getFile, max 20 MB). Too-big / failed downloads keep a
+    // placeholder row carrying the file_id.
+    private async Task AttachMediaAsync(TelegramAccount account, TelegramMessage message, Communication communication, CancellationToken cancellationToken)
+    {
+        if (media is null || !HasMedia(message))
+        {
+            return;
+        }
+
+        var items = new List<(MessageAttachmentType Type, string FileId, string Mime, string? Name, int? Duration, int? Width, int? Height)>();
+        if (message.Photo is { Count: > 0 } photo)
+        {
+            var largest = photo[^1];
+            items.Add((MessageAttachmentType.Image, largest.FileId, "image/jpeg", null, null, largest.Width, largest.Height));
+        }
+
+        void Add(TelegramFileRef? f, MessageAttachmentType type, string defaultMime)
+        {
+            if (f is not null)
+            {
+                items.Add((type, f.FileId, f.MimeType ?? defaultMime, f.FileName, f.Duration, f.Width, f.Height));
+            }
+        }
+
+        Add(message.Document, MessageAttachmentType.File, "application/octet-stream");
+        Add(message.Voice, MessageAttachmentType.Voice, "audio/ogg");
+        Add(message.Video, MessageAttachmentType.Video, "video/mp4");
+        Add(message.Audio, MessageAttachmentType.Audio, "audio/mpeg");
+        Add(message.VideoNote, MessageAttachmentType.Video, "video/mp4");
+        Add(message.Animation, MessageAttachmentType.Video, "video/mp4");
+        if (message.Sticker is { } sticker)
+        {
+            // .tgs (animated) and .webm (video) stickers keep their native formats.
+            var mime = sticker.IsAnimated == true ? "application/x-tgsticker" : sticker.IsVideo == true ? "video/webm" : "image/webp";
+            items.Add((MessageAttachmentType.Sticker, sticker.FileId, mime, null, null, sticker.Width, sticker.Height));
+        }
+
+        var botToken = tokenCipher.Decrypt(account.EncryptedBotToken);
+        foreach (var item in items)
+        {
+            TelegramDownloadedFile? file = null;
+            try
+            {
+                file = await client.DownloadFileAsync(botToken, item.FileId, 20L * 1024 * 1024, cancellationToken);
+            }
+            catch (ExternalServiceException ex)
+            {
+                logger.LogInformation(ex, "Telegram media download failed (type {Type})", item.Type);
+            }
+
+            communication.Attachments.Add(await media.SaveAsync(account.CompanyId, item.Type, file?.Content, item.Mime, item.Name ?? file?.FileName,
+                item.Duration, item.Width, item.Height, item.FileId, cancellationToken));
+        }
     }
 
     private static Contact CreateAutoContact(string companyId, TelegramChatLink link)

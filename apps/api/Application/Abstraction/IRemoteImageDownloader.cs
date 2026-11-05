@@ -4,4 +4,7 @@ namespace BusinessOS.Application.Abstraction;
 public interface IRemoteImageDownloader
 {
     Task<(byte[] Content, string MimeType)?> DownloadAsync(string url, long maxBytes, CancellationToken cancellationToken = default);
+
+    // Same, for any content type (customer attachments: video, audio, pdf, ...).
+    Task<(byte[] Content, string MimeType)?> DownloadFileAsync(string url, long maxBytes, CancellationToken cancellationToken = default);
 }

@@ -18,7 +18,8 @@ public class WhatsAppService(
     INotificationService notifications,
     ILogger<WhatsAppService> logger,
     IUniqueViolationDetector uniqueViolations,
-    IChatEventPublisher? events = null) : IWhatsAppService
+    IChatEventPublisher? events = null,
+    IInboundMediaStore? media = null) : IWhatsAppService
 {
     public async Task<IReadOnlyList<WhatsAppAccountDto>> ListAccountsAsync(string companyId, CancellationToken cancellationToken = default)
     {
@@ -186,6 +187,7 @@ public class WhatsAppService(
             Timestamp = message.Timestamp,
             SenderExternalId = message.From,
         };
+        await AttachMediaAsync(account, message, communication, cancellationToken);
         db.Communications.Add(communication);
 
         var conversation = await ConversationWriter.FindOrAddAsync(
@@ -219,6 +221,38 @@ public class WhatsAppService(
         }
 
         return true;
+    }
+
+    // Media id -> download with the account token -> our storage. Meta media ids expire (about 30 days) and download
+    // URLs within minutes, so this runs as part of processing the webhook.
+    private async Task AttachMediaAsync(WhatsAppAccount account, IncomingWhatsAppMessage message, Communication communication, CancellationToken cancellationToken)
+    {
+        if (media is null || message.Media is not { } item)
+        {
+            return;
+        }
+
+        var type = item.Type switch
+        {
+            "image" => MessageAttachmentType.Image,
+            "video" => MessageAttachmentType.Video,
+            "audio" => item.IsVoice ? MessageAttachmentType.Voice : MessageAttachmentType.Audio,
+            "sticker" => MessageAttachmentType.Sticker,
+            _ => MessageAttachmentType.File,
+        };
+
+        (byte[] Content, string MimeType)? file = null;
+        try
+        {
+            file = await client.DownloadMediaAsync(tokenCipher.Decrypt(account.EncryptedAccessToken), item.MediaId, 100L * 1024 * 1024, cancellationToken);
+        }
+        catch (ExternalServiceException ex)
+        {
+            logger.LogInformation(ex, "WhatsApp media download failed (type {Type})", item.Type);
+        }
+
+        communication.Attachments.Add(await media.SaveAsync(account.CompanyId, type, file?.Content, file?.MimeType ?? item.MimeType ?? "application/octet-stream",
+            item.FileName, null, null, null, item.MediaId, cancellationToken));
     }
 
     public Task ProcessIncomingReactionAsync(IncomingWhatsAppReaction reaction, CancellationToken cancellationToken = default) =>

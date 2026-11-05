@@ -53,7 +53,9 @@ public record MessageAttachmentDto(
     string? Waveform,
     int? Width,
     int? Height,
-    string Url);
+    // Null when the file could not be fetched from the provider (too big / expired): show a placeholder.
+    // For type Link this is the target link and fileName is its title.
+    string? Url);
 
 public record MessageReactionDto(string Emoji, int Count, bool ReactedByMe, IReadOnlyList<string> UserIds);
 

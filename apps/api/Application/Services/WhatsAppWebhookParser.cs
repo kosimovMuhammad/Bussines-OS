@@ -75,7 +75,22 @@ public static class WhatsAppWebhookParser
                         continue;
                     }
 
-                    results.Add(new IncomingWhatsAppMessage(id, phoneNumberId, from, text, timestamp, profileNames.GetValueOrDefault(from)));
+                    IncomingWhatsAppMedia? mediaItem = null;
+                    var kind = message.TryGetProperty("type", out var typeProp) ? typeProp.GetString() : null;
+                    if (kind is "image" or "video" or "audio" or "document" or "sticker" && message.TryGetProperty(kind, out var node) && node.TryGetProperty("id", out var mediaId) && mediaId.GetString() is { Length: > 0 } mid)
+                    {
+                        mediaItem = new IncomingWhatsAppMedia(
+                            kind, mid,
+                            node.TryGetProperty("mime_type", out var mt) ? mt.GetString() : null,
+                            node.TryGetProperty("filename", out var fn) ? fn.GetString() : null,
+                            node.TryGetProperty("voice", out var voice) && voice.ValueKind == JsonValueKind.True);
+                        if (text.Length == 0 && node.TryGetProperty("caption", out var caption))
+                        {
+                            text = caption.GetString() ?? string.Empty;
+                        }
+                    }
+
+                    results.Add(new IncomingWhatsAppMessage(id, phoneNumberId, from, text, timestamp, profileNames.GetValueOrDefault(from), mediaItem));
                 }
             }
         }

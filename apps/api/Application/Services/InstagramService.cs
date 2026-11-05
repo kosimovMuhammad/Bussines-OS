@@ -22,7 +22,9 @@ public class InstagramService(
     ILogger<InstagramService> logger,
     IAuditLogService auditLog,
     IUniqueViolationDetector uniqueViolations,
-    IChatEventPublisher? events = null) : IInstagramService
+    IChatEventPublisher? events = null,
+    IInboundMediaStore? media = null,
+    IRemoteImageDownloader? downloader = null) : IInstagramService
 {
     public async Task<IReadOnlyList<InstagramAccountDto>> ListAccountsAsync(string companyId, CancellationToken cancellationToken = default)
     {
@@ -511,7 +513,7 @@ public class InstagramService(
             return null;
         }
 
-        if (message is null || string.IsNullOrEmpty(message.Text))
+        if (message is null || (string.IsNullOrEmpty(message.Text) && message.Attachments is not { Count: > 0 }))
         {
             logger.LogInformation("Instagram webhook: messaging event for sender {SenderId} had no text; skipping", senderId);
             return null;
@@ -572,12 +574,13 @@ public class InstagramService(
             ContactId = link.ContactId,
             Channel = CommunicationChannel.Instagram,
             Direction = CommunicationDirection.Inbound,
-            Content = message.Text,
+            Content = message.Text ?? string.Empty,
             ProviderMessageId = message.Mid,
             Status = CommunicationStatus.Received,
             Timestamp = DateTimeOffset.FromUnixTimeMilliseconds(messagingEvent.Timestamp).UtcDateTime,
             SenderExternalId = senderId,
         };
+        await AttachMediaAsync(account, message, communication, cancellationToken);
         db.Communications.Add(communication);
 
         // Same unit of work as the message: conversation (on the account that received it) + LastMessage*.
@@ -590,6 +593,51 @@ public class InstagramService(
 
         return (communication, contact);
     }
+
+    // Customer attachments: files are copied into our storage (the CDN links expire); shared posts / reels / story
+    // mentions have nothing to download and become link cards.
+    private async Task AttachMediaAsync(InstagramAccount account, InstagramMessage message, Communication communication, CancellationToken cancellationToken)
+    {
+        if (media is null || message.Attachments is not { Count: > 0 })
+        {
+            return;
+        }
+
+        foreach (var attachment in message.Attachments)
+        {
+            var url = attachment.Payload?.Url;
+            if (string.IsNullOrWhiteSpace(url))
+            {
+                continue;
+            }
+
+            var type = attachment.Type switch
+            {
+                "image" => MessageAttachmentType.Image,
+                "video" => MessageAttachmentType.Video,
+                "audio" => MessageAttachmentType.Audio,
+                "file" => MessageAttachmentType.File,
+                _ => MessageAttachmentType.Link,
+            };
+
+            if (type == MessageAttachmentType.Link)
+            {
+                communication.Attachments.Add(media.Link(account.CompanyId, url, attachment.Payload?.Title ?? attachment.Type));
+                continue;
+            }
+
+            (byte[] Content, string MimeType)? file = downloader is null ? null : await downloader.DownloadFileAsync(url, 25L * 1024 * 1024, cancellationToken);
+            communication.Attachments.Add(await media.SaveAsync(account.CompanyId, type, file?.Content, file?.MimeType ?? DefaultMime(type), null, null, null, null, null, cancellationToken));
+        }
+    }
+
+    private static string DefaultMime(MessageAttachmentType type) => type switch
+    {
+        MessageAttachmentType.Image => "image/jpeg",
+        MessageAttachmentType.Video => "video/mp4",
+        MessageAttachmentType.Audio => "audio/mp4",
+        _ => "application/octet-stream",
+    };
 
     private static Contact CreateAutoContact(string companyId, InstagramConversationLink link) => new()
     {

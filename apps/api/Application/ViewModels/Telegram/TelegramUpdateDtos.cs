@@ -17,7 +17,34 @@ public record TelegramMessage(
     [property: JsonPropertyName("text")] string? Text,
     [property: JsonPropertyName("contact")] TelegramContact? Contact,
     [property: JsonPropertyName("caption")] string? Caption = null,
-    [property: JsonPropertyName("edit_date")] long? EditDate = null);
+    [property: JsonPropertyName("edit_date")] long? EditDate = null,
+    [property: JsonPropertyName("photo")] List<TelegramPhotoSize>? Photo = null,
+    [property: JsonPropertyName("document")] TelegramFileRef? Document = null,
+    [property: JsonPropertyName("voice")] TelegramFileRef? Voice = null,
+    [property: JsonPropertyName("video")] TelegramFileRef? Video = null,
+    [property: JsonPropertyName("audio")] TelegramFileRef? Audio = null,
+    [property: JsonPropertyName("sticker")] TelegramFileRef? Sticker = null,
+    [property: JsonPropertyName("video_note")] TelegramFileRef? VideoNote = null,
+    [property: JsonPropertyName("animation")] TelegramFileRef? Animation = null);
+
+// One size of a photo (the last entry of message.photo is the largest).
+public record TelegramPhotoSize(
+    [property: JsonPropertyName("file_id")] string FileId,
+    [property: JsonPropertyName("width")] int Width,
+    [property: JsonPropertyName("height")] int Height,
+    [property: JsonPropertyName("file_size")] long? FileSize);
+
+// document / voice / video / audio / sticker / video_note / animation all share these fields.
+public record TelegramFileRef(
+    [property: JsonPropertyName("file_id")] string FileId,
+    [property: JsonPropertyName("file_size")] long? FileSize,
+    [property: JsonPropertyName("mime_type")] string? MimeType,
+    [property: JsonPropertyName("file_name")] string? FileName,
+    [property: JsonPropertyName("duration")] int? Duration,
+    [property: JsonPropertyName("width")] int? Width,
+    [property: JsonPropertyName("height")] int? Height,
+    [property: JsonPropertyName("is_animated")] bool? IsAnimated,
+    [property: JsonPropertyName("is_video")] bool? IsVideo);
 
 public record TelegramChat(
     [property: JsonPropertyName("id")] long Id,

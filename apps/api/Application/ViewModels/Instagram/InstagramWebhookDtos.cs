@@ -29,7 +29,17 @@ public record InstagramMessage(
     [property: JsonPropertyName("mid")] string Mid,
     [property: JsonPropertyName("text")] string? Text,
     [property: JsonPropertyName("is_echo")] bool? IsEcho = null,
-    [property: JsonPropertyName("is_deleted")] bool? IsDeleted = null);
+    [property: JsonPropertyName("is_deleted")] bool? IsDeleted = null,
+    [property: JsonPropertyName("attachments")] List<InstagramAttachment>? Attachments = null);
+
+// type: image, video, audio, file, share, story_mention, reel, ig_reel, ... payload.url is a short-lived CDN link.
+public record InstagramAttachment(
+    [property: JsonPropertyName("type")] string Type,
+    [property: JsonPropertyName("payload")] InstagramAttachmentPayload? Payload);
+
+public record InstagramAttachmentPayload(
+    [property: JsonPropertyName("url")] string? Url,
+    [property: JsonPropertyName("title")] string? Title);
 
 // The customer edited a message (webhook field message_edit).
 public record InstagramMessageEdit(

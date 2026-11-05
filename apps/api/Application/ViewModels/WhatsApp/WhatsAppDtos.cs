@@ -50,7 +50,12 @@ public record WhatsAppAccountDto(
     DateTime CreatedAt);
 
 // ProfileName = value.contacts[].profile.name for this sender (the only profile data WhatsApp Cloud API gives; no avatar).
-public record IncomingWhatsAppMessage(string ProviderMessageId, string PhoneNumberId, string From, string Text, DateTime Timestamp, string? ProfileName = null);
+public record IncomingWhatsAppMessage(
+    string ProviderMessageId, string PhoneNumberId, string From, string Text, DateTime Timestamp, string? ProfileName = null,
+    IncomingWhatsAppMedia? Media = null);
+
+// type: image | video | audio | document | sticker. MediaId is downloaded with the account token (Text carries the caption).
+public record IncomingWhatsAppMedia(string Type, string MediaId, string? MimeType, string? FileName, bool IsVoice);
 
 // Mirrors InstagramOAuthTokenResult - ExpiresAt is null for the short-lived token from
 // ExchangeCodeAsync, set for the long-lived token from ExchangeForLongLivedTokenAsync.

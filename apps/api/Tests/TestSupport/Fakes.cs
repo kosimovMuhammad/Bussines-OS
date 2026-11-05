@@ -543,6 +543,12 @@ public class FakeRemoteImageDownloader : IRemoteImageDownloader
         Urls.Add(url);
         return Task.FromResult(Next);
     }
+
+    public Task<(byte[] Content, string MimeType)?> DownloadFileAsync(string url, long maxBytes, CancellationToken cancellationToken = default)
+    {
+        Urls.Add(url);
+        return Task.FromResult(Next);
+    }
 }
 
 public class FakeAudioTranscoder : IAudioTranscoder

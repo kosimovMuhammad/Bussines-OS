@@ -378,8 +378,8 @@ public class ConversationsService(IAppDbContext db, IFileStorageService storage,
         var attachments = deleted
             ? new List<MessageAttachmentDto>()
             : m.Attachments.OrderBy(a => a.CreatedAt).Select(a => new MessageAttachmentDto(
-                a.Id, a.Type.ToString(), a.MimeType, a.SizeBytes, a.FileName, a.DurationSec, a.Waveform, a.Width, a.Height,
-                storage.GetPresignedDownloadUrl(a.StorageKey))).ToList();
+                a.Id, a.Type.ToString(), a.MimeType, a.SizeBytes, a.Type == MessageAttachmentType.Link ? a.LinkTitle ?? a.FileName : a.FileName, a.DurationSec, a.Waveform, a.Width, a.Height,
+                a.Type == MessageAttachmentType.Link ? a.LinkUrl : string.IsNullOrEmpty(a.StorageKey) ? null : storage.GetPresignedDownloadUrl(a.StorageKey))).ToList();
 
         return new MessageDto(
             m.Id, m.ConversationId ?? string.Empty, m.ContactId, m.Channel.ToString(), m.Direction.ToString(),
