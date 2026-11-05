@@ -55,6 +55,7 @@ public static class DependencyInjection
 
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<DataContext>());
 
+        services.AddSingleton<IUniqueViolationDetector, NpgsqlUniqueViolationDetector>();
         services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
         services.AddSingleton<ITokenService, JwtTokenService>();
         services.AddSingleton<IMailService, SmtpMailService>();

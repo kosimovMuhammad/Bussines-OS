@@ -96,7 +96,7 @@ public class WhatsAppInboundContactMatchingTests
     {
         var notifications = new NotificationService(db.Context, new AuditLogService(db.Context), new NoopBackgroundTaskQueue(), NullLogger<NotificationService>.Instance);
         return new WhatsAppService(db.Context, new FakeWhatsAppClient(), new FakeTokenCipher(), new FakeRealtimeNotifier(),
-            new AuditLogService(db.Context), notifications, NullLogger<WhatsAppService>.Instance);
+            new AuditLogService(db.Context), notifications, NullLogger<WhatsAppService>.Instance, new SqliteUniqueViolationDetector());
     }
 
     private static Company SeedCompany(TestDb db)

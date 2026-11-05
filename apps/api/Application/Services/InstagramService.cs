@@ -20,7 +20,8 @@ public class InstagramService(
     IRealtimeNotifier notifier,
     INotificationService notifications,
     ILogger<InstagramService> logger,
-    IAuditLogService auditLog) : IInstagramService
+    IAuditLogService auditLog,
+    IUniqueViolationDetector uniqueViolations) : IInstagramService
 {
     public async Task<IReadOnlyList<InstagramAccountDto>> ListAccountsAsync(string companyId, CancellationToken cancellationToken = default)
     {
@@ -226,7 +227,13 @@ public class InstagramService(
         await notifier.NotifyNewCommunicationAsync(companyId, contact.BranchId, CommunicationDtoMapper.ToDto(communication, contact), cancellationToken);
     }
 
-    public async Task ProcessWebhookAsync(string rawJson, CancellationToken cancellationToken = default)
+    public Task ProcessWebhookAsync(string rawJson, CancellationToken cancellationToken = default) =>
+        InboundPersistence.RunAsync(() => ProcessWebhookOnceAsync(rawJson, cancellationToken), logger, "Instagram webhook");
+
+    // One attempt over the whole payload (one SaveChanges = one transaction). Returns false only when
+    // that save hit a unique violation; nothing was written, so the retry re-processes every event
+    // against fresh state and the AnyAsync fast path skips the duplicate one.
+    private async Task<bool> ProcessWebhookOnceAsync(string rawJson, CancellationToken cancellationToken)
     {
         InstagramWebhookPayload? payload;
         try
@@ -236,13 +243,13 @@ public class InstagramService(
         catch (JsonException ex)
         {
             logger.LogWarning(ex, "Instagram webhook payload failed to deserialize");
-            return;
+            return true;
         }
 
         if (payload?.Entry is null)
         {
             logger.LogWarning("Instagram webhook payload had no entries: {Payload}", rawJson);
-            return;
+            return true;
         }
 
         var eventCount = 0;
@@ -266,7 +273,10 @@ public class InstagramService(
         }
 
         logger.LogInformation("Instagram webhook processed {EventCount} messaging event(s)", eventCount);
-        await db.SaveChangesAsync(cancellationToken);
+        if (!await InboundPersistence.TrySaveAsync(db, uniqueViolations, cancellationToken))
+        {
+            return false;
+        }
 
         // Notify only after the save succeeds - see IRealtimeNotifier for the group targeting.
         foreach (var (communication, contact) in created)
@@ -280,6 +290,8 @@ public class InstagramService(
                     "New Instagram message", $"{contactName}: {InboundMessagePreview.Truncate(communication.Content)}", "Contact", contact.Id, cancellationToken);
             }
         }
+
+        return true;
     }
 
     public async Task<IReadOnlyList<InstagramConversationLinkDto>> ListConversationLinksAsync(string companyId, bool? onlyUnlinked, CancellationToken cancellationToken = default)

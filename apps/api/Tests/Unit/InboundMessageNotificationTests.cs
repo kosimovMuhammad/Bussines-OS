@@ -36,7 +36,7 @@ public class InboundMessageNotificationTests
             db.Context, new FakeWhatsAppClient(), new FakeTokenCipher(), new FakeRealtimeNotifier(),
             new AuditLogService(db.Context),
             new NotificationService(db.Context, new AuditLogService(db.Context), new NoopBackgroundTaskQueue(), NullLogger<NotificationService>.Instance),
-            NullLogger<WhatsAppService>.Instance);
+            NullLogger<WhatsAppService>.Instance, new SqliteUniqueViolationDetector());
 
         await service.ProcessIncomingMessageAsync(new IncomingWhatsAppMessage("wamid.1", "phone-number-id", "+992900000001", "Salom, narx chand?", DateTime.UtcNow));
 
@@ -67,7 +67,7 @@ public class InboundMessageNotificationTests
             db.Context, new FakeWhatsAppClient(), new FakeTokenCipher(), new FakeRealtimeNotifier(),
             new AuditLogService(db.Context),
             new NotificationService(db.Context, new AuditLogService(db.Context), new NoopBackgroundTaskQueue(), NullLogger<NotificationService>.Instance),
-            NullLogger<WhatsAppService>.Instance);
+            NullLogger<WhatsAppService>.Instance, new SqliteUniqueViolationDetector());
 
         // Brand-new sender - WhatsAppService creates the Contact inline with no OwnerId.
         await service.ProcessIncomingMessageAsync(new IncomingWhatsAppMessage("wamid.1", "phone-number-id", "+992900000002", "Salom", DateTime.UtcNow));
@@ -101,7 +101,7 @@ public class InboundMessageNotificationTests
         var service = new InstagramService(
             db.Context, new FakeInstagramApiClient(), new FakeTokenCipher(), new FakeOAuthStateService(), new FakeRealtimeNotifier(),
             new NotificationService(db.Context, new AuditLogService(db.Context), new NoopBackgroundTaskQueue(), NullLogger<NotificationService>.Instance),
-            NullLogger<InstagramService>.Instance, new AuditLogService(db.Context));
+            NullLogger<InstagramService>.Instance, new AuditLogService(db.Context), new SqliteUniqueViolationDetector());
 
         var payload = """
         {"object":"instagram","entry":[{"id":"ig-business-1","time":1700000000,"messaging":[
@@ -144,7 +144,7 @@ public class InboundMessageNotificationTests
         var service = new TelegramService(
             db.Context, new FakeTelegramApiClient(), new FakeTokenCipher(), new ConfigurationBuilder().Build(), new FakeRealtimeNotifier(),
             new NotificationService(db.Context, new AuditLogService(db.Context), new NoopBackgroundTaskQueue(), NullLogger<NotificationService>.Instance),
-            NullLogger<TelegramService>.Instance);
+            NullLogger<TelegramService>.Instance, new SqliteUniqueViolationDetector());
 
         var payload = """
         {"update_id":1,"message":{"message_id":1,"date":1700000000,"chat":{"id":12345,"type":"private"},"from":{"id":999,"is_bot":false,"first_name":"Jamshed"},"text":"Salom, buyurtma bermoqchiman"}}
@@ -177,7 +177,7 @@ public class InboundMessageNotificationTests
         var service = new TelegramService(
             db.Context, new FakeTelegramApiClient(), new FakeTokenCipher(), new ConfigurationBuilder().Build(), new FakeRealtimeNotifier(),
             new NotificationService(db.Context, new AuditLogService(db.Context), new NoopBackgroundTaskQueue(), NullLogger<NotificationService>.Instance),
-            NullLogger<TelegramService>.Instance);
+            NullLogger<TelegramService>.Instance, new SqliteUniqueViolationDetector());
 
         // No TelegramChatLink exists yet for this chat - nobody has shared their phone number,
         // so there is nothing to phone-match against.
@@ -218,7 +218,7 @@ public class InboundMessageNotificationTests
         var service = new InstagramService(
             db.Context, new FakeInstagramApiClient(), new FakeTokenCipher(), new FakeOAuthStateService(), new FakeRealtimeNotifier(),
             new NotificationService(db.Context, new AuditLogService(db.Context), new NoopBackgroundTaskQueue(), NullLogger<NotificationService>.Instance),
-            NullLogger<InstagramService>.Instance, new AuditLogService(db.Context));
+            NullLogger<InstagramService>.Instance, new AuditLogService(db.Context), new SqliteUniqueViolationDetector());
 
         // No InstagramConversationLink exists yet for this sender.
         var payload = """

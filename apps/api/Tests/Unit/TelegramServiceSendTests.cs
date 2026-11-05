@@ -121,7 +121,7 @@ public class TelegramServiceSendTests
             new ConfigurationBuilder().Build(),
             notifier,
             notifications,
-            NullLogger<TelegramService>.Instance);
+            NullLogger<TelegramService>.Instance, new SqliteUniqueViolationDetector());
         return (service, client, notifier);
     }
 

@@ -393,7 +393,7 @@ public class WhatsAppAccountLifecycleTests
         var service = new WhatsAppService(
             db.Context, client, new FakeTokenCipher(), new FakeRealtimeNotifier(), new AuditLogService(db.Context),
             new NotificationService(db.Context, new AuditLogService(db.Context), new NoopBackgroundTaskQueue(), NullLogger<NotificationService>.Instance),
-            NullLogger<WhatsAppService>.Instance);
+            NullLogger<WhatsAppService>.Instance, new SqliteUniqueViolationDetector());
         return (service, client);
     }
 

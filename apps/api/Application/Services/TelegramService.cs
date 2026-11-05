@@ -18,7 +18,8 @@ public class TelegramService(
     IConfiguration configuration,
     IRealtimeNotifier notifier,
     INotificationService notifications,
-    ILogger<TelegramService> logger) : ITelegramService
+    ILogger<TelegramService> logger,
+    IUniqueViolationDetector uniqueViolations) : ITelegramService
 {
     private const string WelcomeMessage = "Салом! Барои робита бо мо, лутфан рақами телефони худро мубодила кунед.";
     private const string ContactButtonText = "Ба мо рақами худро фиристед";
@@ -125,13 +126,18 @@ public class TelegramService(
         await notifier.NotifyNewCommunicationAsync(companyId, contact.BranchId, CommunicationDtoMapper.ToDto(communication, contact), cancellationToken);
     }
 
-    public async Task ProcessWebhookAsync(string webhookSecret, string rawJson, CancellationToken cancellationToken = default)
+    public Task ProcessWebhookAsync(string webhookSecret, string rawJson, CancellationToken cancellationToken = default) =>
+        InboundPersistence.RunAsync(() => ProcessWebhookOnceAsync(webhookSecret, rawJson, cancellationToken), logger, "Telegram webhook");
+
+    // One attempt. Returns false only when the save hit a unique violation (duplicate/concurrent
+    // delivery) - RunAsync then re-runs it against fresh state, where the AnyAsync fast path skips.
+    private async Task<bool> ProcessWebhookOnceAsync(string webhookSecret, string rawJson, CancellationToken cancellationToken)
     {
         var account = await db.TelegramAccounts.SingleOrDefaultAsync(a => a.WebhookSecret == webhookSecret && a.IsActive, cancellationToken);
         if (account is null)
         {
             logger.LogWarning("Telegram webhook: received update for unknown or inactive account (secret={Secret})", webhookSecret);
-            return;
+            return true;
         }
 
         TelegramUpdate? update;
@@ -142,14 +148,14 @@ public class TelegramService(
         catch (JsonException ex)
         {
             logger.LogWarning(ex, "Telegram webhook: failed to deserialize update for company {CompanyId}", account.CompanyId);
-            return;
+            return true;
         }
 
         var message = update?.Message;
         if (message is null)
         {
             logger.LogInformation("Telegram webhook: received update {UpdateId} with no message; skipping", update?.UpdateId);
-            return;
+            return true;
         }
 
         logger.LogInformation(
@@ -189,7 +195,10 @@ public class TelegramService(
             created = await HandlePlainTextAsync(account, link, message, cancellationToken);
         }
 
-        await db.SaveChangesAsync(cancellationToken);
+        if (!await InboundPersistence.TrySaveAsync(db, uniqueViolations, cancellationToken))
+        {
+            return false;
+        }
 
         if (created is not null)
         {
@@ -203,6 +212,8 @@ public class TelegramService(
                     "New Telegram message", $"{contactName}: {InboundMessagePreview.Truncate(communication.Content)}", "Contact", contact.Id, cancellationToken);
             }
         }
+
+        return true;
     }
 
     public async Task<IReadOnlyList<TelegramChatLinkDto>> ListChatLinksAsync(string companyId, bool? onlyUnlinked, CancellationToken cancellationToken = default)

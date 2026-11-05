@@ -16,7 +16,8 @@ public class WhatsAppService(
     IRealtimeNotifier notifier,
     IAuditLogService auditLog,
     INotificationService notifications,
-    ILogger<WhatsAppService> logger) : IWhatsAppService
+    ILogger<WhatsAppService> logger,
+    IUniqueViolationDetector uniqueViolations) : IWhatsAppService
 {
     public async Task<IReadOnlyList<WhatsAppAccountDto>> ListAccountsAsync(string companyId, CancellationToken cancellationToken = default)
     {
@@ -133,18 +134,22 @@ public class WhatsAppService(
             : await db.Contacts.SingleOrDefaultAsync(c => c.Id == match.Id && c.CompanyId == companyId, cancellationToken);
     }
 
-    public async Task ProcessIncomingMessageAsync(IncomingWhatsAppMessage message, CancellationToken cancellationToken = default)
+    public Task ProcessIncomingMessageAsync(IncomingWhatsAppMessage message, CancellationToken cancellationToken = default) =>
+        InboundPersistence.RunAsync(() => ProcessIncomingMessageOnceAsync(message, cancellationToken), logger, "WhatsApp webhook");
+
+    // One attempt; false only when the save hit a unique violation (see InboundPersistence).
+    private async Task<bool> ProcessIncomingMessageOnceAsync(IncomingWhatsAppMessage message, CancellationToken cancellationToken)
     {
         var alreadyProcessed = await db.Communications.AnyAsync(c => c.ProviderMessageId == message.ProviderMessageId, cancellationToken);
         if (alreadyProcessed)
         {
-            return;
+            return true;
         }
 
         var account = await db.WhatsAppAccounts.SingleOrDefaultAsync(a => a.PhoneNumberId == message.PhoneNumberId, cancellationToken);
         if (account is null)
         {
-            return;
+            return true;
         }
 
         var contact = await FindContactByPhoneAsync(account.CompanyId, message.From, cancellationToken);
@@ -167,7 +172,11 @@ public class WhatsAppService(
         };
         db.Communications.Add(communication);
 
-        await db.SaveChangesAsync(cancellationToken);
+        if (!await InboundPersistence.TrySaveAsync(db, uniqueViolations, cancellationToken))
+        {
+            return false;
+        }
+
         await notifier.NotifyNewCommunicationAsync(account.CompanyId, contact.BranchId, CommunicationDtoMapper.ToDto(communication, contact), cancellationToken);
 
         if (contact.OwnerId is not null)
@@ -176,6 +185,8 @@ public class WhatsAppService(
             await notifications.NotifyAsync(account.CompanyId, contact.OwnerId, NotificationType.NewMessage,
                 "New WhatsApp message", $"{contactName}: {InboundMessagePreview.Truncate(message.Text)}", "Contact", contact.Id, cancellationToken);
         }
+
+        return true;
     }
 
     public async Task<WhatsAppSendResult> SendPlatformTextMessageAsync(string actorUserId, SendPlatformWhatsAppTextRequest request, CancellationToken cancellationToken = default)

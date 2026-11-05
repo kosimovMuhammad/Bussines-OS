@@ -120,7 +120,7 @@ public class InstagramServiceSendTests
             new FakeOAuthStateService(),
             notifier,
             notifications,
-            NullLogger<InstagramService>.Instance, new AuditLogService(db.Context));
+            NullLogger<InstagramService>.Instance, new AuditLogService(db.Context), new SqliteUniqueViolationDetector());
         return (service, client, notifier);
     }
 

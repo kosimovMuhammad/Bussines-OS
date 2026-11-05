@@ -204,7 +204,7 @@ public class InstagramIdentityTests
         var service = new InstagramService(
             db.Context, client, new FakeTokenCipher(), new FakeOAuthStateService(), new FakeRealtimeNotifier(),
             new NotificationService(db.Context, new AuditLogService(db.Context), new NoopBackgroundTaskQueue(), NullLogger<NotificationService>.Instance),
-            NullLogger<InstagramService>.Instance, new AuditLogService(db.Context));
+            NullLogger<InstagramService>.Instance, new AuditLogService(db.Context), new SqliteUniqueViolationDetector());
         return (service, client);
     }
 }

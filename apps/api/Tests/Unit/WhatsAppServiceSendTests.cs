@@ -146,7 +146,7 @@ public class WhatsAppServiceSendTests
             notifier,
             new AuditLogService(db.Context),
             notifications,
-            NullLogger<WhatsAppService>.Instance);
+            NullLogger<WhatsAppService>.Instance, new SqliteUniqueViolationDetector());
         return (service, client, notifier);
     }
 

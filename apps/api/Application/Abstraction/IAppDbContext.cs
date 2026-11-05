@@ -1,5 +1,6 @@
 using BusinessOS.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace BusinessOS.Application.Abstraction;
@@ -10,6 +11,9 @@ public interface IAppDbContext
     // filter does NOT apply to raw SQL, so every raw query built against this must include
     // an explicit "companyId" predicate itself. See SearchService.
     DatabaseFacade Database { get; }
+
+    // Lets services discard pending changes after a failed save (see InboundPersistence).
+    ChangeTracker ChangeTracker { get; }
 
     // Generic escape hatch for ArchiveService (Phase 6) - Archive/Restore is implemented
     // once against IArchivable rather than per-entity, so it needs DbContext's own
