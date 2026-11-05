@@ -11,7 +11,7 @@ public class CommunicationsService(IAppDbContext db, IRealtimeNotifier notifier)
 {
     public async Task<IReadOnlyList<CommunicationDto>> ListAsync(string companyId, QueryCommunicationsRequest query, CancellationToken cancellationToken = default)
     {
-        var communications = db.Communications.Include(c => c.Contact).Include(c => c.AiSummary).AsQueryable();
+        var communications = db.Communications.Where(c => c.CompanyId == companyId).Include(c => c.Contact).Include(c => c.AiSummary).AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(query.ContactId))
         {
@@ -29,7 +29,7 @@ public class CommunicationsService(IAppDbContext db, IRealtimeNotifier notifier)
 
     public async Task<CommunicationDto> CreateNoteAsync(string companyId, CreateNoteRequest request, CancellationToken cancellationToken = default)
     {
-        var contact = await db.Contacts.SingleOrDefaultAsync(c => c.Id == request.ContactId, cancellationToken)
+        var contact = await db.Contacts.SingleOrDefaultAsync(c => c.Id == request.ContactId && c.CompanyId == companyId, cancellationToken)
             ?? throw new NotFoundException("Contact not found");
 
         var communication = new Communication

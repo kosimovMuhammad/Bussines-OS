@@ -108,6 +108,31 @@ public class WhatsAppService(
         await notifier.NotifyNewCommunicationAsync(companyId, contact.BranchId, CommunicationDtoMapper.ToDto(communication, contact), cancellationToken);
     }
 
+    // Phones are stored free-form (+992/992/00992/local variants), so exact SQL equality misses
+    // matches and creates duplicate contacts. Project just (Id, Phone) for the company's contacts
+    // and compare canonical forms on both sides in memory; the oldest match wins so inbound
+    // messages keep landing on the same contact even where variant duplicates already exist.
+    // TODO: persist a normalized phone column + index to avoid this per-message scan.
+    private async Task<Contact?> FindContactByPhoneAsync(string companyId, string phone, CancellationToken cancellationToken)
+    {
+        var target = WhatsAppPhoneNumberNormalizer.NormalizeForMatching(phone);
+        if (target.Length == 0)
+        {
+            return null;
+        }
+
+        var candidates = await db.Contacts
+            .Where(c => c.CompanyId == companyId && c.Phone != null && c.Phone != string.Empty)
+            .OrderBy(c => c.CreatedAt).ThenBy(c => c.Id)
+            .Select(c => new { c.Id, c.Phone })
+            .ToListAsync(cancellationToken);
+
+        var match = candidates.FirstOrDefault(c => WhatsAppPhoneNumberNormalizer.NormalizeForMatching(c.Phone) == target);
+        return match is null
+            ? null
+            : await db.Contacts.SingleOrDefaultAsync(c => c.Id == match.Id && c.CompanyId == companyId, cancellationToken);
+    }
+
     public async Task ProcessIncomingMessageAsync(IncomingWhatsAppMessage message, CancellationToken cancellationToken = default)
     {
         var alreadyProcessed = await db.Communications.AnyAsync(c => c.ProviderMessageId == message.ProviderMessageId, cancellationToken);
@@ -122,7 +147,7 @@ public class WhatsAppService(
             return;
         }
 
-        var contact = await db.Contacts.SingleOrDefaultAsync(c => c.CompanyId == account.CompanyId && c.Phone == message.From, cancellationToken);
+        var contact = await FindContactByPhoneAsync(account.CompanyId, message.From, cancellationToken);
         if (contact is null)
         {
             contact = new Contact { CompanyId = account.CompanyId, FirstName = message.From, Phone = message.From };

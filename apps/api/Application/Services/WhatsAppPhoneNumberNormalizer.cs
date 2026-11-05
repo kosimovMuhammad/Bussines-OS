@@ -35,9 +35,21 @@ public static class WhatsAppPhoneNumberNormalizer
         return digits;
     }
 
-    public static string NormalizeForWhatsApp(string rawPhone)
+    // Non-throwing canonical form used to MATCH a contact's stored phone against an inbound
+    // WhatsApp sender (Meta sends digits only, e.g. "992900000001"). The same number may be stored
+    // as "+992 900 000 001", "992900000001", "00992900000001", "992 00 900000001" or the 9-digit
+    // local "900000001" - all canonicalize to the same string. Apply it to BOTH sides.
+    public static string NormalizeForMatching(string? rawPhone) => Canonicalize(rawPhone);
+
+    private static string Canonicalize(string? rawPhone)
     {
         var digits = new string((rawPhone ?? string.Empty).Where(char.IsDigit).ToArray());
+
+        // A leading "00" is the international call prefix ("00992..." == "+992...").
+        if (digits.StartsWith("00", StringComparison.Ordinal))
+        {
+            digits = digits[2..];
+        }
 
         if (digits.StartsWith(TajikCountryCode + "00", StringComparison.Ordinal))
         {
@@ -47,6 +59,13 @@ public static class WhatsAppPhoneNumberNormalizer
         {
             digits = TajikCountryCode + digits;
         }
+
+        return digits;
+    }
+
+    public static string NormalizeForWhatsApp(string rawPhone)
+    {
+        var digits = Canonicalize(rawPhone);
 
         if (digits.Length < MinLength || digits.Length > MaxLength || !digits.All(char.IsDigit))
         {
