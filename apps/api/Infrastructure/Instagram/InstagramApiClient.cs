@@ -198,6 +198,42 @@ public class InstagramApiClient(IHttpClientFactory httpClientFactory, IConfigura
         }
     }
 
+    public async Task<InstagramUserProfile> GetUserProfileAsync(string accessToken, string instagramScopedId, CancellationToken cancellationToken = default)
+    {
+        var client = CreateClient();
+
+        var query = HttpUtility.ParseQueryString(string.Empty);
+        query["fields"] = "name,username,profile_pic,is_verified_user";
+        query["access_token"] = accessToken;
+
+        HttpResponseMessage response;
+        string body;
+        try
+        {
+            response = await client.GetAsync($"{BaseUrl}/{ApiVersion}/{Uri.EscapeDataString(instagramScopedId)}?{query}", cancellationToken);
+            body = await response.Content.ReadAsStringAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Instagram API request 'GetUserProfile' failed to complete");
+            throw new ExternalServiceException("Instagram API request timed out or is unreachable") { IsTimeout = true };
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            ThrowForError(body, response.StatusCode, "GetUserProfile", response.Headers.RetryAfter?.Delta);
+        }
+
+        try
+        {
+            return JsonSerializer.Deserialize<InstagramUserProfile>(body, JsonOptions) ?? new InstagramUserProfile(null, null, null, null);
+        }
+        catch (JsonException)
+        {
+            throw new ExternalServiceException("Instagram API returned an unexpected profile response");
+        }
+    }
+
     public async Task<string?> SendMessageAsync(string accessToken, string igUserId, string recipientIgsid, string text, CancellationToken cancellationToken = default)
     {
         var client = CreateClient();

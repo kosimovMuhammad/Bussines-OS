@@ -39,6 +39,21 @@ public static class WhatsAppWebhookParser
                     continue;
                 }
 
+                // wa_id -> profile.name for the senders in this change.
+                var profileNames = new Dictionary<string, string>();
+                if (value.TryGetProperty("contacts", out var contacts) && contacts.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var contact in contacts.EnumerateArray())
+                    {
+                        var waId = contact.TryGetProperty("wa_id", out var w) ? w.GetString() : null;
+                        var profileName = contact.TryGetProperty("profile", out var p) && p.TryGetProperty("name", out var n) ? n.GetString() : null;
+                        if (!string.IsNullOrWhiteSpace(waId) && !string.IsNullOrWhiteSpace(profileName))
+                        {
+                            profileNames[waId] = profileName.Trim();
+                        }
+                    }
+                }
+
                 foreach (var message in messages.EnumerateArray())
                 {
                     var from = message.TryGetProperty("from", out var f) ? f.GetString() ?? string.Empty : string.Empty;
@@ -55,7 +70,7 @@ public static class WhatsAppWebhookParser
                         continue;
                     }
 
-                    results.Add(new IncomingWhatsAppMessage(id, phoneNumberId, from, text, timestamp));
+                    results.Add(new IncomingWhatsAppMessage(id, phoneNumberId, from, text, timestamp, profileNames.GetValueOrDefault(from)));
                 }
             }
         }

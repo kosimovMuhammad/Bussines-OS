@@ -160,8 +160,17 @@ public class WhatsAppService(
         var contact = await FindContactByPhoneAsync(account.CompanyId, message.From, cancellationToken);
         if (contact is null)
         {
-            contact = new Contact { CompanyId = account.CompanyId, FirstName = message.From, Phone = message.From };
+            contact = new Contact
+            {
+                CompanyId = account.CompanyId, FirstName = message.ProfileName ?? message.From, Phone = message.From, NameSource = NameSource.Auto,
+            };
             db.Contacts.Add(contact);
+        }
+        else if (contact.NameSource == NameSource.Auto && !string.IsNullOrWhiteSpace(message.ProfileName) && contact.FirstName != message.ProfileName)
+        {
+            // The system chose this name (e.g. the bare phone number): follow what the customer calls themselves.
+            contact.FirstName = message.ProfileName;
+            contact.LastName = null;
         }
 
         var communication = new Communication
@@ -181,6 +190,12 @@ public class WhatsAppService(
         var conversation = await ConversationWriter.FindOrAddAsync(
             db, account.CompanyId, CommunicationChannel.Whatsapp, account.Id,
             WhatsAppPhoneNumberNormalizer.NormalizeForMatching(message.From), contact.Id, adoptLegacy: true, cancellationToken);
+        if (!string.IsNullOrWhiteSpace(message.ProfileName))
+        {
+            conversation.ExternalDisplayName = message.ProfileName;
+            conversation.ProfileFetchedAt = DateTime.UtcNow;
+        }
+
         ConversationWriter.Record(conversation, communication);
 
         if (!await InboundPersistence.TrySaveAsync(db, uniqueViolations, cancellationToken))

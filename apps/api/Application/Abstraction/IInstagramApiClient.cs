@@ -34,4 +34,8 @@ public interface IInstagramApiClient
     // app access token). The callback URL/verify token are configured once for the whole app in
     // the App Dashboard, not per call.
     Task SubscribeWebhookAsync(string accessToken, string igUserId, CancellationToken cancellationToken = default);
+
+    // Public profile of a customer who messaged us (User Profile API: name, username, profile_pic, is_verified_user).
+    // Any field may be null. profile_pic is a short-lived CDN URL - copy the image, never store the URL.
+    Task<InstagramUserProfile> GetUserProfileAsync(string accessToken, string instagramScopedId, CancellationToken cancellationToken = default);
 }

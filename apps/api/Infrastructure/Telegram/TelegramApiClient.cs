@@ -38,6 +38,60 @@ public class TelegramApiClient(IHttpClientFactory httpClientFactory, ILogger<Tel
     public Task SetWebhookAsync(string botToken, string webhookUrl, string secretToken, CancellationToken cancellationToken = default) =>
         SendAsync<JsonElement>(botToken, "setWebhook", new { url = webhookUrl, secret_token = secretToken }, cancellationToken);
 
+    public async Task<string?> GetProfilePhotoFileIdAsync(string botToken, long userId, CancellationToken cancellationToken = default)
+    {
+        var photos = await SendAsync<TelegramUserProfilePhotos>(botToken, "getUserProfilePhotos", new { user_id = userId, limit = 1 }, cancellationToken);
+        // photos[0] = the newest photo in up to 4 sizes, smallest first.
+        return photos?.Photos is { Count: > 0 } sets && sets[0].Count > 0 ? sets[0][^1].FileId : null;
+    }
+
+    public async Task<TelegramDownloadedFile?> DownloadFileAsync(string botToken, string fileId, long maxBytes, CancellationToken cancellationToken = default)
+    {
+        var file = await SendAsync<TelegramFileInfo>(botToken, "getFile", new { file_id = fileId }, cancellationToken);
+        if (file?.FilePath is not { Length: > 0 } path || file.FileSize > maxBytes)
+        {
+            return null;
+        }
+
+        var client = httpClientFactory.CreateClient();
+        client.Timeout = TimeSpan.FromSeconds(30);
+        try
+        {
+            // The bot token is part of the URL by Telegram's design - it is never logged.
+            using var response = await client.GetAsync($"https://api.telegram.org/file/bot{botToken}/{path}", HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new ExternalServiceException("Telegram file download failed") { ProviderStatusCode = (int)response.StatusCode };
+            }
+
+            if (response.Content.Headers.ContentLength > maxBytes)
+            {
+                return null;
+            }
+
+            var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+            return bytes.LongLength > maxBytes ? null : new TelegramDownloadedFile(bytes, MimeFromPath(path), Path.GetFileName(path));
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Telegram file download failed to complete");
+            throw new ExternalServiceException("Telegram file download timed out or is unreachable") { IsTimeout = true };
+        }
+    }
+
+    private static string MimeFromPath(string path) => Path.GetExtension(path).ToLowerInvariant() switch
+    {
+        ".jpg" or ".jpeg" => "image/jpeg",
+        ".png" => "image/png",
+        ".webp" => "image/webp",
+        ".gif" => "image/gif",
+        ".mp4" => "video/mp4",
+        ".ogg" or ".oga" => "audio/ogg",
+        ".mp3" => "audio/mpeg",
+        ".pdf" => "application/pdf",
+        _ => "application/octet-stream",
+    };
+
     // Single place that actually calls the Bot API - every method funnels through here so
     // there is exactly one HTTP-call/error-parsing implementation (same reasoning as
     // MetaWhatsAppClient.SendAsync).
@@ -87,6 +141,27 @@ public class TelegramApiClient(IHttpClientFactory httpClientFactory, ILogger<Tel
         }
 
         return envelope.Result;
+    }
+
+    private class TelegramUserProfilePhotos
+    {
+        [JsonPropertyName("photos")]
+        public List<List<TelegramPhotoSizeItem>>? Photos { get; set; }
+    }
+
+    private class TelegramPhotoSizeItem
+    {
+        [JsonPropertyName("file_id")]
+        public string FileId { get; set; } = string.Empty;
+    }
+
+    private class TelegramFileInfo
+    {
+        [JsonPropertyName("file_path")]
+        public string? FilePath { get; set; }
+
+        [JsonPropertyName("file_size")]
+        public long? FileSize { get; set; }
     }
 
     private class TelegramApiResponse<T>

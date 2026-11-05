@@ -31,3 +31,5 @@ public record TelegramContact(
     [property: JsonPropertyName("first_name")] string? FirstName,
     [property: JsonPropertyName("last_name")] string? LastName,
     [property: JsonPropertyName("user_id")] long? UserId);
+
+public record TelegramDownloadedFile(byte[] Content, string MimeType, string? FileName);

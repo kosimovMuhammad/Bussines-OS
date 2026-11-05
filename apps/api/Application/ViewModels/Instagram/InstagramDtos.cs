@@ -72,3 +72,10 @@ public class LinkInstagramConversationToContactRequestValidator : AbstractValida
         RuleFor(x => x.ContactId).NotEmpty();
     }
 }
+
+// Response of GET /{igsid}?fields=name,username,profile_pic,is_verified_user (User Profile API).
+public record InstagramUserProfile(
+    [property: JsonPropertyName("name")] string? Name,
+    [property: JsonPropertyName("username")] string? Username,
+    [property: JsonPropertyName("profile_pic")] string? ProfilePic,
+    [property: JsonPropertyName("is_verified_user")] bool? IsVerifiedUser);

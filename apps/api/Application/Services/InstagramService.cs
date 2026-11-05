@@ -500,6 +500,7 @@ public class InstagramService(
     private static Contact CreateAutoContact(string companyId, InstagramConversationLink link) => new()
     {
         CompanyId = companyId,
+        NameSource = NameSource.Auto,
         FirstName = !string.IsNullOrWhiteSpace(link.InstagramUsername)
             ? $"@{link.InstagramUsername}"
             : $"Instagram {link.InstagramScopedId}",

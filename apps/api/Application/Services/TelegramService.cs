@@ -352,6 +352,11 @@ public class TelegramService(
         link.ConversationId = conversation.Id;
         ConversationWriter.Record(conversation, communication);
 
+        // Identity straight from update.from; the avatar is fetched later by ProfileRefreshService.
+        conversation.ExternalUsername = link.TelegramUsername ?? conversation.ExternalUsername;
+        var fullName = string.Join(' ', new[] { link.TelegramFirstName, link.TelegramLastName }.Where(s => !string.IsNullOrWhiteSpace(s)));
+        conversation.ExternalDisplayName = fullName.Length > 0 ? fullName : conversation.ExternalDisplayName;
+
         return (communication, contact);
     }
 
@@ -361,6 +366,7 @@ public class TelegramService(
         return new Contact
         {
             CompanyId = companyId,
+            NameSource = NameSource.Auto,
             FirstName = firstName,
             LastName = lastName,
             Phone = link.PhoneNumber,

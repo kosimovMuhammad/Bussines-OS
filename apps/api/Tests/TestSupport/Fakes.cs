@@ -33,9 +33,20 @@ public class FakeFileStorageService : IFileStorageService
 
     public string GetPresignedDownloadUrl(string key) => $"https://fake-storage.test/download/{key}";
 
-    public Task UploadAsync(string key, byte[] content, string mimeType, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public List<string> Uploaded { get; } = [];
+    public List<string> Deleted { get; } = [];
 
-    public Task DeleteAsync(string key, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    public Task UploadAsync(string key, byte[] content, string mimeType, CancellationToken cancellationToken = default)
+    {
+        Uploaded.Add(key);
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteAsync(string key, CancellationToken cancellationToken = default)
+    {
+        Deleted.Add(key);
+        return Task.CompletedTask;
+    }
 }
 
 public class FakeTokenService : ITokenService
@@ -274,6 +285,11 @@ public class FakeWhatsAppClient : IWhatsAppClient
 
 public class FakeTelegramApiClient : ITelegramApiClient
 {
+    public string? NextProfilePhotoFileId { get; set; }
+    public TelegramDownloadedFile? NextDownload { get; set; }
+    public Exception? NextProfileException { get; set; }
+    public int ProfilePhotoCalls { get; private set; }
+
     public Exception? NextSendException { get; set; }
     public long? NextMessageId { get; set; } = 555;
     public List<(long ChatId, string Text)> SentMessages { get; } = [];
@@ -292,10 +308,23 @@ public class FakeTelegramApiClient : ITelegramApiClient
 
     public Task SetWebhookAsync(string botToken, string webhookUrl, string secretToken, CancellationToken cancellationToken = default) =>
         Task.CompletedTask;
+
+    public Task<string?> GetProfilePhotoFileIdAsync(string botToken, long userId, CancellationToken cancellationToken = default)
+    {
+        ProfilePhotoCalls++;
+        return NextProfileException is not null ? throw NextProfileException : Task.FromResult(NextProfilePhotoFileId);
+    }
+
+    public Task<TelegramDownloadedFile?> DownloadFileAsync(string botToken, string fileId, long maxBytes, CancellationToken cancellationToken = default) =>
+        Task.FromResult(NextDownload);
 }
 
 public class FakeInstagramApiClient : IInstagramApiClient
 {
+    public InstagramUserProfile NextProfile { get; set; } = new(null, null, null, null);
+    public Exception? NextProfileException { get; set; }
+    public int ProfileCalls { get; private set; }
+
     public Exception? NextSendException { get; set; }
     public string? NextMessageId { get; set; } = "mid.fake";
     public List<(string RecipientIgsid, string Text)> SentMessages { get; } = [];
@@ -326,6 +355,12 @@ public class FakeInstagramApiClient : IInstagramApiClient
     {
         SubscribedAccountIds.Add(igUserId);
         return Task.CompletedTask;
+    }
+
+    public Task<InstagramUserProfile> GetUserProfileAsync(string accessToken, string instagramScopedId, CancellationToken cancellationToken = default)
+    {
+        ProfileCalls++;
+        return NextProfileException is not null ? throw NextProfileException : Task.FromResult(NextProfile);
     }
 }
 
@@ -375,5 +410,17 @@ public class RoundTripOAuthStateService : IOAuthStateService
     {
         var parts = state.Split('|');
         return parts.Length == 4 && parts[0] == "state" ? new OAuthStatePayload(parts[1], parts[2], string.IsNullOrEmpty(parts[3]) ? null : parts[3]) : null;
+    }
+}
+
+public class FakeRemoteImageDownloader : IRemoteImageDownloader
+{
+    public (byte[] Content, string MimeType)? Next { get; set; } = (new byte[] { 1, 2, 3 }, "image/jpeg");
+    public List<string> Urls { get; } = [];
+
+    public Task<(byte[] Content, string MimeType)?> DownloadAsync(string url, long maxBytes, CancellationToken cancellationToken = default)
+    {
+        Urls.Add(url);
+        return Task.FromResult(Next);
     }
 }

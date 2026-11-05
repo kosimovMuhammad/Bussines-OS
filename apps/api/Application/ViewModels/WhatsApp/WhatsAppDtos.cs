@@ -49,7 +49,8 @@ public record WhatsAppAccountDto(
     DateTime? TokenExpiresAt,
     DateTime CreatedAt);
 
-public record IncomingWhatsAppMessage(string ProviderMessageId, string PhoneNumberId, string From, string Text, DateTime Timestamp);
+// ProfileName = value.contacts[].profile.name for this sender (the only profile data WhatsApp Cloud API gives; no avatar).
+public record IncomingWhatsAppMessage(string ProviderMessageId, string PhoneNumberId, string From, string Text, DateTime Timestamp, string? ProfileName = null);
 
 // Mirrors InstagramOAuthTokenResult - ExpiresAt is null for the short-lived token from
 // ExchangeCodeAsync, set for the long-lived token from ExchangeForLongLivedTokenAsync.

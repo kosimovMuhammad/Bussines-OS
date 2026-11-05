@@ -78,6 +78,7 @@ public static class DependencyInjection
         services.AddSingleton<IRealtimeNotifier, SignalRRealtimeNotifier>();
 
         services.AddHttpClient();
+        services.AddSingleton<IRemoteImageDownloader, RemoteImageDownloader>();
         services.Configure<WhatsAppPlatformOptions>(options =>
         {
             options.PhoneNumberId = configuration["WHATSAPP_PHONE_NUMBER_ID"] ?? string.Empty;
@@ -103,6 +104,7 @@ public static class DependencyInjection
         services.AddHostedService<QueuedHostedService>();
         services.AddHostedService<WorkflowSchedulerHostedService>();
         services.AddHostedService<InstagramTokenRefreshHostedService>();
+        services.AddHostedService<ProfileRefreshHostedService>();
         services.AddHostedService<WhatsAppTokenRefreshHostedService>();
         services.AddHostedService<SubscriptionInvoicingHostedService>();
         services.AddHostedService<TaskDueNotificationHostedService>();
