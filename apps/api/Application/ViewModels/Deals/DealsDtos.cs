@@ -24,7 +24,7 @@ public record UpdateDealRequest(
 
 public record UpdateDealStageRequest(DealStage Stage);
 
-public record QueryDealsRequest(DealStage? Stage, string? OwnerId, bool IncludeArchived = false);
+public record QueryDealsRequest(DealStage? Stage, string? OwnerId, bool IncludeArchived = false, string? ContactId = null);
 
 public record DealDto(
     string Id,

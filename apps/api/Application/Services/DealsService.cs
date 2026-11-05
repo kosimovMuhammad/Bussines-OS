@@ -26,6 +26,11 @@ public class DealsService(IAppDbContext db, INotificationService notifications, 
             deals = deals.Where(d => d.OwnerId == query.OwnerId);
         }
 
+        if (!string.IsNullOrWhiteSpace(query.ContactId))
+        {
+            deals = deals.Where(d => d.ContactId == query.ContactId);
+        }
+
         if (!query.IncludeArchived)
         {
             deals = deals.Where(d => !d.IsArchived);
