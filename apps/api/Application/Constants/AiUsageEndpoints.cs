@@ -8,4 +8,5 @@ public static class AiUsageEndpoints
     public const string GenerateQuotation = "generate-quotation";
     public const string Forecast = "forecast";
     public const string Assistant = "assistant";
+    public const string SuggestReply = "suggest-reply";
 }

@@ -22,8 +22,18 @@ public class AiController(
     IValidator<AiDraftEmailRequest> draftEmailValidator,
     IValidator<AiGenerateQuotationRequest> generateQuotationValidator,
     IValidator<AiForecastRequest> forecastValidator,
-    IValidator<AiAssistantMessageRequest> assistantMessageValidator) : ControllerBase
+    IValidator<AiAssistantMessageRequest> assistantMessageValidator,
+    ISuggestReplyService suggestReplyService,
+    IValidator<SuggestReplyRequest> suggestReplyValidator) : ControllerBase
 {
+    // AI-suggested replies for an open conversation (plan-gated like the other AI endpoints; nothing is sent).
+    [HttpPost("suggest-reply")]
+    public async Task<IActionResult> SuggestReply(SuggestReplyRequest request, CancellationToken ct)
+    {
+        await suggestReplyValidator.ValidateAndThrowAppAsync(request, ct);
+        return Ok(await suggestReplyService.SuggestAsync(currentUser.CompanyId!, currentUser.UserId!, request, ct));
+    }
+
     [HttpPost("summarize")]
     public async Task<IActionResult> Summarize(SummarizeRequest request, CancellationToken ct)
     {
