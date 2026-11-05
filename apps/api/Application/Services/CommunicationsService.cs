@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BusinessOS.Application.Services;
 
-public class CommunicationsService(IAppDbContext db, IRealtimeNotifier notifier) : ICommunicationsService
+public class CommunicationsService(IAppDbContext db, IRealtimeNotifier notifier, IUniqueViolationDetector uniqueViolations) : ICommunicationsService
 {
     public async Task<IReadOnlyList<CommunicationDto>> ListAsync(string companyId, QueryCommunicationsRequest query, CancellationToken cancellationToken = default)
     {
@@ -29,27 +29,47 @@ public class CommunicationsService(IAppDbContext db, IRealtimeNotifier notifier)
 
     public async Task<CommunicationDto> CreateNoteAsync(string companyId, CreateNoteRequest request, CancellationToken cancellationToken = default)
     {
-        var contact = await db.Contacts.SingleOrDefaultAsync(c => c.Id == request.ContactId && c.CompanyId == companyId, cancellationToken)
-            ?? throw new NotFoundException("Contact not found");
+        Contact contact;
+        Communication communication;
 
-        var communication = new Communication
+        // Two concurrent FIRST notes for one contact both try to create the 'manual' conversation; the
+        // unique (company, channel, account, thread) index lets one win. The loser's whole unit of work
+        // was rolled back, so it is re-run once against fresh state (the winner's conversation exists
+        // now) - same pattern as inbound webhooks (InboundPersistence), the note is never lost.
+        var attempt = 0;
+        while (true)
         {
-            CompanyId = companyId,
-            ContactId = request.ContactId,
-            Channel = CommunicationChannel.ManualNote,
-            Direction = request.Direction,
-            Content = request.Content,
-            Status = CommunicationStatus.Sent,
-        };
+            attempt++;
+            contact = await db.Contacts.SingleOrDefaultAsync(c => c.Id == request.ContactId && c.CompanyId == companyId, cancellationToken)
+                ?? throw new NotFoundException("Contact not found");
 
-        db.Communications.Add(communication);
+            communication = new Communication
+            {
+                CompanyId = companyId,
+                ContactId = request.ContactId,
+                Channel = CommunicationChannel.ManualNote,
+                Direction = request.Direction,
+                Content = request.Content,
+                Status = CommunicationStatus.Sent,
+            };
 
-        // Notes/calls: one 'manual' conversation per contact; saved in the same transaction as the note.
-        var conversation = await ConversationWriter.FindOrAddAsync(
-            db, companyId, CommunicationChannel.ManualNote, ConversationWriter.ManualAccount, contact.Id, contact.Id, adoptLegacy: false, cancellationToken);
-        ConversationWriter.Record(conversation, communication);
+            db.Communications.Add(communication);
 
-        await db.SaveChangesAsync(cancellationToken);
+            // Notes/calls: one 'manual' conversation per contact; saved in the same transaction as the note.
+            var conversation = await ConversationWriter.FindOrAddAsync(
+                db, companyId, CommunicationChannel.ManualNote, ConversationWriter.ManualAccount, contact.Id, contact.Id, adoptLegacy: false, cancellationToken);
+            ConversationWriter.Record(conversation, communication);
+
+            if (await InboundPersistence.TrySaveAsync(db, uniqueViolations, cancellationToken))
+            {
+                break;
+            }
+
+            if (attempt >= 2)
+            {
+                throw new ConflictException("Could not save the note because of a concurrent update. Please try again.");
+            }
+        }
 
         communication.Contact = contact;
         var dto = CommunicationDtoMapper.ToDto(communication, contact);

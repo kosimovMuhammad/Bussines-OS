@@ -181,6 +181,33 @@ public class InboundDedupeRaceTests
         return (account, notifier, service);
     }
 
+
+    [Fact]
+    public async Task ConcurrentFirstNotes_LoserRetriesAndFindsTheWinnersConversation_NoteNotLost()
+    {
+        // channel 2 = ManualNote; the racing insert is the 'manual' conversation another request created first.
+        var race = new RaceOnce(@"
+            INSERT INTO conversations (id, companyId, contactId, channel, channelAccountId, externalThreadId, isArchived, createdAt)
+            SELECT 'winner-conv', c.companyId, c.id, 2, 'manual', c.id, 0, '2026-01-01 00:00:00' FROM contacts c LIMIT 1");
+        using var db = new TestDb(race);
+        var company = new Company { Name = "Acme" };
+        db.Context.Companies.Add(company);
+        var contact = new Contact { CompanyId = company.Id, FirstName = "A" };
+        db.Context.Contacts.Add(contact);
+        db.Context.SaveChanges();
+        var service = new CommunicationsService(db.Context, new FakeRealtimeNotifier(), new SqliteUniqueViolationDetector());
+
+        var dto = await service.CreateNoteAsync(company.Id, new BusinessOS.Application.ViewModels.Communications.CreateNoteRequest(contact.Id, "first note"));
+
+        Assert.Equal(1, race.Fired);
+        var conversation = Assert.Single(db.Context.Conversations);
+        Assert.Equal("winner-conv", conversation.Id);
+        var note = Assert.Single(db.Context.Communications);
+        Assert.Equal(dto.Id, note.Id);
+        Assert.Equal("winner-conv", note.ConversationId);
+        Assert.Equal(note.Id, conversation.LastMessageId);
+    }
+
     private static void SeedConversation(TestDb db, string companyId, string conversationId)
     {
         db.Context.Companies.Add(new Company { Id = companyId, Name = "Acme" });

@@ -127,7 +127,7 @@ public class CommunicationsServiceTenantIsolationTests
     {
         using var db = new TestDb();
         var (mine, theirs) = Seed(db);
-        var service = new CommunicationsService(db.Context, new FakeRealtimeNotifier());
+        var service = new CommunicationsService(db.Context, new FakeRealtimeNotifier(), new SqliteUniqueViolationDetector());
 
         var all = await service.ListAsync(mine.company.Id, new QueryCommunicationsRequest(null, null));
         Assert.Equal(mine.comm.Id, Assert.Single(all).Id);
@@ -142,7 +142,7 @@ public class CommunicationsServiceTenantIsolationTests
     {
         using var db = new TestDb();
         var (mine, theirs) = Seed(db);
-        var service = new CommunicationsService(db.Context, new FakeRealtimeNotifier());
+        var service = new CommunicationsService(db.Context, new FakeRealtimeNotifier(), new SqliteUniqueViolationDetector());
 
         await Assert.ThrowsAsync<BusinessOS.Application.Configurations.Exceptions.NotFoundException>(() =>
             service.CreateNoteAsync(mine.company.Id, new CreateNoteRequest(theirs.contact.Id, "x")));

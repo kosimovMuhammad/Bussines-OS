@@ -300,7 +300,7 @@ public class ConversationWritePathTests
         var company = db.Add(new Company { Name = "Acme" });
         var contact = db.Add(new Contact { CompanyId = company.Id, FirstName = "A" });
         var other = db.Add(new Contact { CompanyId = company.Id, FirstName = "B" });
-        var service = new CommunicationsService(db.Context, new FakeRealtimeNotifier());
+        var service = new CommunicationsService(db.Context, new FakeRealtimeNotifier(), new SqliteUniqueViolationDetector());
 
         await service.CreateNoteAsync(company.Id, new CreateNoteRequest(contact.Id, "first"));
         var second = await service.CreateNoteAsync(company.Id, new CreateNoteRequest(contact.Id, "second"));
