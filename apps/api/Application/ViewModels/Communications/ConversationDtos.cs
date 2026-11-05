@@ -33,6 +33,7 @@ public record ConversationDto(
     DateTime? LastInboundAt,
     int UnreadCount,
     bool IsArchived,
+    bool IsBlocked,
     string? AssignedUserId,
     string? AssignedUserName,
     // WhatsApp only: end of the 24h customer-service window (last inbound + 24h). After it only approved
@@ -82,13 +83,17 @@ public record MessageDto(
     bool IsPinned,
     DateTime? PinnedAt,
     DateTime? DeliveredAt,
-    DateTime? ReadAt);
+    DateTime? ReadAt,
+    // Inline-keyboard buttons (Telegram): rows of { text, url?, callbackData? }.
+    IReadOnlyList<IReadOnlyList<MessageButtonDto>>? Buttons = null);
+
+public record MessageButtonDto(string Text, string? Url, string? CallbackData);
 
 // Messages come oldest-first within the page. Pass NextBefore as ?before= to load the page of older ones.
 public record MessagePageDto(IReadOnlyList<MessageDto> Items, string? NextBefore, bool HasMore);
 
 // IsArchived: archive/unarchive. AssignedUserId: assign to a company user. ClearAssignee: true removes the assignee.
-public record UpdateConversationRequest(bool? IsArchived = null, string? AssignedUserId = null, bool ClearAssignee = false);
+public record UpdateConversationRequest(bool? IsArchived = null, string? AssignedUserId = null, bool ClearAssignee = false, bool? IsBlocked = null);
 
 // MessageId: mark read up to this message; omitted = up to the newest message.
 public record MarkConversationReadRequest(string? MessageId = null);
@@ -103,9 +108,84 @@ public class UpdateConversationRequestValidator : AbstractValidator<UpdateConver
 {
     public UpdateConversationRequestValidator()
     {
-        RuleFor(x => x).Must(x => x.IsArchived is not null || x.AssignedUserId is not null || x.ClearAssignee)
+        RuleFor(x => x).Must(x => x.IsArchived is not null || x.AssignedUserId is not null || x.ClearAssignee || x.IsBlocked is not null)
             .WithMessage("Nothing to update");
         RuleFor(x => x).Must(x => !(x.ClearAssignee && x.AssignedUserId is not null))
             .WithMessage("Cannot assign and clear the assignee at the same time");
     }
+}
+
+// ------------------------------------------------------------------ Part D: message actions
+
+// POST /conversations/{id}/messages. Text is required unless AttachmentIds are given. TemplateId = a CRM message
+// template (placeholders like {{firstName}} are filled from the contact) used as the text. Buttons = Telegram
+// inline keyboard. WhatsAppTemplate is REQUIRED to message a customer outside WhatsApp's 24h window.
+public record SendMessageRequest(
+    string? Text = null,
+    IReadOnlyList<string>? AttachmentIds = null,
+    string? ReplyToMessageId = null,
+    string? TemplateId = null,
+    string? Subject = null,
+    IReadOnlyList<IReadOnlyList<MessageButtonDto>>? Buttons = null,
+    WhatsAppTemplateRef? WhatsAppTemplate = null);
+
+public record WhatsAppTemplateRef(string Name, string LanguageCode);
+
+// synced = the provider accepted the change; not_supported = this channel's API cannot do it (the CRM change
+// still applied); failed = the provider call failed (Code says why, the CRM change still applied);
+// skipped = nothing to sync (e.g. delete-for-me, message never reached the provider).
+public record ProviderSyncDto(string Status, string? Code = null);
+
+public record MessageActionResultDto(MessageDto Message, ProviderSyncDto ProviderSync);
+
+public record EditMessageRequest(string Text);
+
+public record ReactRequest(string Emoji);
+
+public record ForwardMessageRequest(IReadOnlyList<string> TargetConversationIds);
+
+public record BulkForwardRequest(IReadOnlyList<string> MessageIds, IReadOnlyList<string> TargetConversationIds);
+
+public record ForwardFailureDto(string ConversationId, string MessageId, string Code, string Message);
+
+public record ForwardResultDto(IReadOnlyList<MessageDto> Messages, IReadOnlyList<ForwardFailureDto> Failures);
+
+public record ReportMessageRequest(string Reason, bool BlockSender = false);
+
+public record MessageReportDto(
+    string Id, string MessageId, string ConversationId, string ConversationName, string MessagePreview,
+    string ReporterUserId, string ReporterName, string Reason, bool SenderBlocked, DateTime CreatedAt, DateTime? ResolvedAt);
+
+public record QueryReportsRequest(bool? Resolved = null, int Limit = 50, int Offset = 0);
+
+// Scope: "local" (delete for me) or "everyone".
+public record BulkDeleteMessagesRequest(IReadOnlyList<string> Ids, string Scope);
+
+public record BulkDeleteItemDto(string Id, bool Ok, string? Code, ProviderSyncDto? ProviderSync);
+
+public record BulkDeleteResultDto(IReadOnlyList<BulkDeleteItemDto> Items);
+
+public class SendMessageRequestValidator : AbstractValidator<SendMessageRequest>
+{
+    public SendMessageRequestValidator()
+    {
+        RuleFor(x => x).Must(x => !string.IsNullOrWhiteSpace(x.Text) || !string.IsNullOrWhiteSpace(x.TemplateId) || x.AttachmentIds is { Count: > 0 } || x.WhatsAppTemplate is not null)
+            .WithMessage("Message is empty");
+        RuleFor(x => x.Text).MaximumLength(10000);
+    }
+}
+
+public class EditMessageRequestValidator : AbstractValidator<EditMessageRequest>
+{
+    public EditMessageRequestValidator() => RuleFor(x => x.Text).NotEmpty().MaximumLength(10000);
+}
+
+public class ReactRequestValidator : AbstractValidator<ReactRequest>
+{
+    public ReactRequestValidator() => RuleFor(x => x.Emoji).NotEmpty().MaximumLength(32);
+}
+
+public class ReportMessageRequestValidator : AbstractValidator<ReportMessageRequest>
+{
+    public ReportMessageRequestValidator() => RuleFor(x => x.Reason).NotEmpty().MaximumLength(1000);
 }

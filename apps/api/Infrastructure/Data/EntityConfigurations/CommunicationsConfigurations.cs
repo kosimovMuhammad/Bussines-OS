@@ -21,6 +21,7 @@ public class CommunicationConfiguration : IEntityTypeConfiguration<Communication
             .OnDelete(DeleteBehavior.SetNull);
 
         builder.Property(cm => cm.AttachmentsJson).HasColumnName("attachments").HasColumnType("jsonb");
+        builder.Property(cm => cm.ButtonsJson).HasColumnType("jsonb");
 
         // Message history must never be deleted as a side effect: a conversation that still has
         // messages cannot be deleted. Conversations are ARCHIVED (IsArchived); a hard delete, if ever
@@ -109,6 +110,7 @@ public class ConversationConfiguration : IEntityTypeConfiguration<Conversation>
         builder.Property(c => c.ExternalThreadId).IsRequired();
         // DB defaults so raw-SQL inserts (the backfill) that predate these columns stay valid.
         builder.Property(c => c.IsVerified).HasDefaultValue(false);
+        builder.Property(c => c.IsBlocked).HasDefaultValue(false);
         builder.Property(c => c.ProfileFetchAttempts).HasDefaultValue(0);
 
         builder.HasIndex(c => new { c.CompanyId, c.Channel, c.ChannelAccountId, c.ExternalThreadId }).IsUnique();
@@ -241,5 +243,28 @@ public class AiSummaryConfiguration : IEntityTypeConfiguration<AiSummary>
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.Property(s => s.ActionItemsJson).HasColumnName("actionItems").HasColumnType("jsonb");
+    }
+}
+
+public class MessageReportConfiguration : IEntityTypeConfiguration<MessageReport>
+{
+    public void Configure(EntityTypeBuilder<MessageReport> builder)
+    {
+        builder.ToTable("message_reports");
+
+        builder.HasOne(r => r.Communication)
+            .WithMany()
+            .HasForeignKey(r => r.CommunicationId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne(r => r.ReporterUser)
+            .WithMany()
+            .HasForeignKey(r => r.ReporterUserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Property(r => r.Reason).IsRequired().HasMaxLength(1000);
+
+        builder.HasIndex(r => new { r.CompanyId, r.CreatedAt });
+        builder.HasIndex(r => r.CommunicationId);
     }
 }

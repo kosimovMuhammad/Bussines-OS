@@ -197,9 +197,22 @@ public class ConversationsService(IAppDbContext db, IFileStorageService storage,
         return new ConversationReadResultDto(conversation.Id, marker, unread);
     }
 
-    public async Task<ConversationDto> UpdateAsync(string companyId, string userId, string conversationId, UpdateConversationRequest request, CancellationToken cancellationToken = default)
+    public async Task<ConversationDto> UpdateAsync(string companyId, string userId, string conversationId, UpdateConversationRequest request, Role role = Role.ReadOnly, CancellationToken cancellationToken = default)
     {
         var conversation = await RequireVisibleAsync(companyId, conversationId, cancellationToken);
+
+        if (request.IsBlocked is { } blocked)
+        {
+            // Blocking can happen when reporting a message; lifting a block is a supervisor decision.
+            if (!blocked && role is not (Role.Owner or Role.Admin))
+            {
+                throw new ForbiddenException("Only an Owner or Admin can unblock a conversation");
+            }
+
+            conversation.IsBlocked = blocked;
+            conversation.BlockedAt = blocked ? DateTime.UtcNow : null;
+            conversation.BlockedByUserId = blocked ? userId : null;
+        }
 
         if (request.IsArchived is { } archived)
         {
@@ -300,7 +313,7 @@ public class ConversationsService(IAppDbContext db, IFileStorageService storage,
                 last?.DeletedAt is not null ? null : c.LastMessagePreview, c.LastMessageAt,
                 last?.Direction.ToString(), last?.Status.ToString(),
                 hasInbound ? inboundAt : null,
-                unread.GetValueOrDefault(c.Id), c.IsArchived, c.AssignedUserId, c.AssignedUser?.Name,
+                unread.GetValueOrDefault(c.Id), c.IsArchived, c.IsBlocked, c.AssignedUserId, c.AssignedUser?.Name,
                 windowExpires, c.CreatedAt);
         }).ToList();
     }
@@ -373,8 +386,29 @@ public class ConversationsService(IAppDbContext db, IFileStorageService storage,
             deleted ? string.Empty : m.Content, m.Status.ToString(), m.ErrorCode, m.Timestamp,
             m.SenderUserId, SenderOf(m), m.SenderExternalId, reply, m.ForwardedFromCommunicationId,
             reactions, attachments, m.EditedAt is not null && !deleted, m.EditedAt, deleted, m.DeletedAt,
-            m.IsPinned && !deleted, m.PinnedAt, m.DeliveredAt, m.ReadAt);
+            m.IsPinned && !deleted, m.PinnedAt, m.DeliveredAt, m.ReadAt,
+            deleted ? null : ParseButtons(m.ButtonsJson));
     }
+
+    private static IReadOnlyList<IReadOnlyList<MessageButtonDto>>? ParseButtons(string? json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+
+        try
+        {
+            return System.Text.Json.JsonSerializer.Deserialize<List<List<MessageButtonDto>>>(json, ButtonJson)
+                ?.Select(row => (IReadOnlyList<MessageButtonDto>)row).ToList();
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    public static readonly System.Text.Json.JsonSerializerOptions ButtonJson = new() { PropertyNamingPolicy = System.Text.Json.JsonNamingPolicy.CamelCase, PropertyNameCaseInsensitive = true };
 
     // ------------------------------------------------------------------ cursor
 

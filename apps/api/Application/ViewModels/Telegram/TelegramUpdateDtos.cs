@@ -33,3 +33,9 @@ public record TelegramContact(
     [property: JsonPropertyName("user_id")] long? UserId);
 
 public record TelegramDownloadedFile(byte[] Content, string MimeType, string? FileName);
+
+// One inline-keyboard button: either a link (Url) or a callback (CallbackData, 1-64 bytes).
+public record TelegramButton(
+    [property: JsonPropertyName("text")] string Text,
+    [property: JsonPropertyName("url")] string? Url = null,
+    [property: JsonPropertyName("callback_data")] string? CallbackData = null);

@@ -162,6 +162,13 @@ public class FakeRealtimeNotifier : IRealtimeNotifier
 {
     public List<CommunicationDto> Notified { get; } = [];
     public List<CommunicationDto> NotifiedCompanyLevel { get; } = [];
+    public List<ChatEvent> Events { get; } = [];
+
+    public Task PublishAsync(ChatEvent chatEvent, CancellationToken cancellationToken = default)
+    {
+        Events.Add(chatEvent);
+        return Task.CompletedTask;
+    }
 
     public Task NotifyNewCommunicationAsync(string companyId, string? branchId, CommunicationDto communication, CancellationToken cancellationToken = default)
     {
@@ -181,6 +188,15 @@ public class FakeRealtimeNotifier : IRealtimeNotifier
 // NextSendException to the exact exception the real client would throw for that case.
 public class FakeWhatsAppClient : IWhatsAppClient
 {
+    // When true every send returns a distinct id (NextMessageId + counter), like a real provider.
+    public bool UniqueIds { get; set; }
+    private int idCounter;
+    private string? NextId() => UniqueIds ? $"{NextMessageId}.{++idCounter}" : NextMessageId;
+
+    public List<(string To, string Message, string ReplyTo)> SentReplies { get; } = [];
+    public List<(string To, string MessageId, string? Emoji)> SentReactions { get; } = [];
+    public List<(string To, string Template, string Language)> SentTenantTemplates { get; } = [];
+
     public Exception? NextSendException { get; set; }
     public string? NextMessageId { get; set; } = "wamid.fake";
     public List<(string To, string Message)> SentTenantMessages { get; } = [];
@@ -264,27 +280,48 @@ public class FakeWhatsAppClient : IWhatsAppClient
     public Task<string?> GetVerifiedNameAsync(string accessToken, string phoneNumberId, CancellationToken cancellationToken = default) =>
         Task.FromResult<string?>(null);
 
+    public Task<string?> SendTextReplyAsync(string phoneNumberId, string accessToken, string to, string message, string replyToMessageId, CancellationToken cancellationToken = default)
+    {
+        SentReplies.Add((to, message, replyToMessageId));
+        return NextSendException is not null ? throw NextSendException : Task.FromResult(NextId());
+    }
+
+    public Task<string?> SendReactionAsync(string phoneNumberId, string accessToken, string to, string messageId, string? emoji, CancellationToken cancellationToken = default)
+    {
+        SentReactions.Add((to, messageId, emoji));
+        return NextSendException is not null ? throw NextSendException : Task.FromResult(NextId());
+    }
+
+    public Task<string?> SendTemplateMessageAsync(string phoneNumberId, string accessToken, string to, string templateName, string languageCode, CancellationToken cancellationToken = default)
+    {
+        SentTenantTemplates.Add((to, templateName, languageCode));
+        return NextSendException is not null ? throw NextSendException : Task.FromResult(NextId());
+    }
+
     public Task<string?> SendTextMessageAsync(string phoneNumberId, string accessToken, string to, string message, CancellationToken cancellationToken = default)
     {
         SentTenantMessages.Add((to, message));
-        return NextSendException is not null ? throw NextSendException : Task.FromResult(NextMessageId);
+        return NextSendException is not null ? throw NextSendException : Task.FromResult(NextId());
     }
 
     public Task<string?> SendPlatformTextMessageAsync(string to, string message, CancellationToken cancellationToken = default)
     {
         SentPlatformTextMessages.Add((to, message));
-        return NextSendException is not null ? throw NextSendException : Task.FromResult(NextMessageId);
+        return NextSendException is not null ? throw NextSendException : Task.FromResult(NextId());
     }
 
     public Task<string?> SendPlatformTemplateMessageAsync(string to, string templateName, string languageCode, CancellationToken cancellationToken = default)
     {
         SentPlatformTemplateMessages.Add((to, templateName, languageCode));
-        return NextSendException is not null ? throw NextSendException : Task.FromResult(NextMessageId);
+        return NextSendException is not null ? throw NextSendException : Task.FromResult(NextId());
     }
 }
 
 public class FakeTelegramApiClient : ITelegramApiClient
 {
+    public List<string> Calls { get; } = [];
+    public Exception? NextActionException { get; set; }
+
     public string? NextProfilePhotoFileId { get; set; }
     public TelegramDownloadedFile? NextDownload { get; set; }
     public Exception? NextProfileException { get; set; }
@@ -309,6 +346,28 @@ public class FakeTelegramApiClient : ITelegramApiClient
     public Task SetWebhookAsync(string botToken, string webhookUrl, string secretToken, CancellationToken cancellationToken = default) =>
         Task.CompletedTask;
 
+    public Task<long?> SendMessageAsync(string botToken, long chatId, string text, long? replyToMessageId, IReadOnlyList<IReadOnlyList<TelegramButton>>? buttons, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"send:{chatId}:{text}:reply={replyToMessageId}:buttons={buttons?.Sum(r => r.Count) ?? 0}");
+        return NextSendException is not null ? throw NextSendException : Task.FromResult(NextMessageId);
+    }
+
+    public Task EditMessageTextAsync(string botToken, long chatId, long messageId, string text, bool isCaption, CancellationToken cancellationToken = default) => Act($"edit:{chatId}:{messageId}:{text}:caption={isCaption}");
+
+    public Task DeleteMessageAsync(string botToken, long chatId, long messageId, CancellationToken cancellationToken = default) => Act($"delete:{chatId}:{messageId}");
+
+    public Task SetReactionAsync(string botToken, long chatId, long messageId, string? emoji, CancellationToken cancellationToken = default) => Act($"react:{chatId}:{messageId}:{emoji}");
+
+    public Task PinMessageAsync(string botToken, long chatId, long messageId, bool pin, CancellationToken cancellationToken = default) => Act($"pin:{chatId}:{messageId}:{pin}");
+
+    public Task AnswerCallbackQueryAsync(string botToken, string callbackQueryId, CancellationToken cancellationToken = default) => Act($"answer:{callbackQueryId}");
+
+    private Task Act(string call)
+    {
+        Calls.Add(call);
+        return NextActionException is not null ? throw NextActionException : Task.CompletedTask;
+    }
+
     public Task<string?> GetProfilePhotoFileIdAsync(string botToken, long userId, CancellationToken cancellationToken = default)
     {
         ProfilePhotoCalls++;
@@ -321,6 +380,13 @@ public class FakeTelegramApiClient : ITelegramApiClient
 
 public class FakeInstagramApiClient : IInstagramApiClient
 {
+    public bool UniqueIds { get; set; }
+    private int idCounter;
+    private string? NextId() => UniqueIds ? $"{NextMessageId}.{++idCounter}" : NextMessageId;
+
+    public List<string> Calls { get; } = [];
+    public Exception? NextActionException { get; set; }
+
     public InstagramUserProfile NextProfile { get; set; } = new(null, null, null, null);
     public Exception? NextProfileException { get; set; }
     public int ProfileCalls { get; private set; }
@@ -348,13 +414,25 @@ public class FakeInstagramApiClient : IInstagramApiClient
     public Task<string?> SendMessageAsync(string accessToken, string igUserId, string recipientIgsid, string text, CancellationToken cancellationToken = default)
     {
         SentMessages.Add((recipientIgsid, text));
-        return NextSendException is not null ? throw NextSendException : Task.FromResult(NextMessageId);
+        return NextSendException is not null ? throw NextSendException : Task.FromResult(NextId());
     }
 
     public Task SubscribeWebhookAsync(string accessToken, string igUserId, CancellationToken cancellationToken = default)
     {
         SubscribedAccountIds.Add(igUserId);
         return Task.CompletedTask;
+    }
+
+    public Task<string?> SendReplyAsync(string accessToken, string igUserId, string recipientIgsid, string text, string replyToMid, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"reply:{recipientIgsid}:{text}:{replyToMid}");
+        return NextSendException is not null ? throw NextSendException : Task.FromResult(NextId());
+    }
+
+    public Task ReactAsync(string accessToken, string igUserId, string recipientIgsid, string messageId, string? emoji, CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"react:{recipientIgsid}:{messageId}:{emoji}");
+        return NextActionException is not null ? throw NextActionException : Task.CompletedTask;
     }
 
     public Task<InstagramUserProfile> GetUserProfileAsync(string accessToken, string instagramScopedId, CancellationToken cancellationToken = default)

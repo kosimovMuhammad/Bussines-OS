@@ -15,4 +15,16 @@ public class SignalRRealtimeNotifier(IHubContext<MessagingHub> hub) : IRealtimeN
 
     public Task NotifyCompanyLevelCommunicationAsync(string companyId, CommunicationDto communication, CancellationToken cancellationToken = default) =>
         hub.Clients.Groups(GroupNames.Owners(companyId), GroupNames.Admins(companyId)).SendAsync(EventName, communication, cancellationToken);
+
+    public Task PublishAsync(ChatEvent e, CancellationToken cancellationToken = default)
+    {
+        if (e.CompanyLevel)
+        {
+            return hub.Clients.Groups(GroupNames.Owners(e.CompanyId), GroupNames.Admins(e.CompanyId)).SendAsync(e.Name, e.Payload, cancellationToken);
+        }
+
+        return e.BranchId is null
+            ? hub.Clients.Group(GroupNames.All(e.CompanyId)).SendAsync(e.Name, e.Payload, cancellationToken)
+            : hub.Clients.Groups(GroupNames.Owners(e.CompanyId), GroupNames.Branch(e.CompanyId, e.BranchId)).SendAsync(e.Name, e.Payload, cancellationToken);
+    }
 }

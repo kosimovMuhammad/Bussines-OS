@@ -700,6 +700,10 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("jsonb")
                         .HasColumnName("attachments");
 
+                    b.Property<string>("ButtonsJson")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("buttonsJson");
+
                     b.Property<int>("Channel")
                         .HasColumnType("integer")
                         .HasColumnName("channel");
@@ -1162,6 +1166,14 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("avatarStorageKey");
 
+                    b.Property<DateTime?>("BlockedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("blockedAt");
+
+                    b.Property<string>("BlockedByUserId")
+                        .HasColumnType("text")
+                        .HasColumnName("blockedByUserId");
+
                     b.Property<int>("Channel")
                         .HasColumnType("integer")
                         .HasColumnName("channel");
@@ -1200,6 +1212,12 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.Property<bool>("IsArchived")
                         .HasColumnType("boolean")
                         .HasColumnName("isArchived");
+
+                    b.Property<bool>("IsBlocked")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("isBlocked");
 
                     b.Property<bool>("IsVerified")
                         .ValueGeneratedOnAdd()
@@ -2202,6 +2220,65 @@ namespace BusinessOS.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_message_reactions_one_reactor", "(\"userId\" IS NOT NULL) <> (\"externalSenderId\" IS NOT NULL)");
                         });
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.MessageReport", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CommunicationId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("communicationId");
+
+                    b.Property<string>("CompanyId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("companyId");
+
+                    b.Property<string>("ConversationId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("conversationId");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("createdAt");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("reason");
+
+                    b.Property<string>("ReporterUserId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("reporterUserId");
+
+                    b.Property<DateTime?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolvedAt");
+
+                    b.Property<string>("ResolvedByUserId")
+                        .HasColumnType("text")
+                        .HasColumnName("resolvedByUserId");
+
+                    b.Property<bool>("SenderBlocked")
+                        .HasColumnType("boolean")
+                        .HasColumnName("senderBlocked");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CommunicationId");
+
+                    b.HasIndex("ReporterUserId");
+
+                    b.HasIndex("CompanyId", "CreatedAt");
+
+                    b.ToTable("message_reports", (string)null);
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.Notification", b =>
@@ -4911,6 +4988,25 @@ namespace BusinessOS.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade);
 
                     b.Navigation("Communication");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.MessageReport", b =>
+                {
+                    b.HasOne("BusinessOS.Domain.Entities.Communication", "Communication")
+                        .WithMany()
+                        .HasForeignKey("CommunicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BusinessOS.Domain.Entities.User", "ReporterUser")
+                        .WithMany()
+                        .HasForeignKey("ReporterUserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Communication");
+
+                    b.Navigation("ReporterUser");
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.Notification", b =>

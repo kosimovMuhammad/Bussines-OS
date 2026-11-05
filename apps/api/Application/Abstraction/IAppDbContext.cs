@@ -37,6 +37,7 @@ public interface IAppDbContext
     DbSet<MessageAttachment> MessageAttachments { get; }
     DbSet<MessageReaction> MessageReactions { get; }
     DbSet<MessageHiddenForUser> MessageHiddenForUsers { get; }
+    DbSet<MessageReport> MessageReports { get; }
     DbSet<OAuthConnection> OAuthConnections { get; }
     DbSet<WhatsAppAccount> WhatsAppAccounts { get; }
     DbSet<TelegramAccount> TelegramAccounts { get; }

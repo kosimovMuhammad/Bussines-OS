@@ -47,6 +47,11 @@ public class Conversation : IContactBranchScoped
     public int ProfileFetchAttempts { get; set; }
     public DateTime? ProfileNextAttemptAt { get; set; }
 
+    // Blocked by a CRM user (via a message report): sending is refused until unblocked.
+    public bool IsBlocked { get; set; }
+    public DateTime? BlockedAt { get; set; }
+    public string? BlockedByUserId { get; set; }
+
     public bool IsArchived { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 

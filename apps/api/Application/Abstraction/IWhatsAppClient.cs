@@ -55,6 +55,15 @@ public interface IWhatsAppClient
     // Platform mode: credentials/phone number id are resolved internally from
     // WhatsAppPlatformOptions + the WHATSAPP_ACCESS_TOKEN env var / user secret, not from a
     // per-company WhatsAppAccount row - callers never see or pass a token.
+    // Same as SendTextMessageAsync, as a reply to an earlier message (context.message_id).
+    Task<string?> SendTextReplyAsync(string phoneNumberId, string accessToken, string to, string message, string replyToMessageId, CancellationToken cancellationToken = default);
+
+    // Reaction to an INBOUND message. emoji == null/empty removes it (removal is not spelled out in Meta's docs).
+    Task<string?> SendReactionAsync(string phoneNumberId, string accessToken, string to, string messageId, string? emoji, CancellationToken cancellationToken = default);
+
+    // Approved template message - the only kind allowed outside the 24h customer service window.
+    Task<string?> SendTemplateMessageAsync(string phoneNumberId, string accessToken, string to, string templateName, string languageCode, CancellationToken cancellationToken = default);
+
     Task<string?> SendPlatformTextMessageAsync(string to, string message, CancellationToken cancellationToken = default);
 
     Task<string?> SendPlatformTemplateMessageAsync(string to, string templateName, string languageCode, CancellationToken cancellationToken = default);

@@ -332,6 +332,35 @@ public class MetaWhatsAppClient(
         }, cancellationToken);
     }
 
+    public Task<string?> SendTextReplyAsync(string phoneNumberId, string accessToken, string to, string message, string replyToMessageId, CancellationToken cancellationToken = default) =>
+        SendAsync(WhatsAppSenderMode.Tenant, accessToken, phoneNumberId, ApiVersion, new
+        {
+            messaging_product = "whatsapp",
+            to,
+            type = "text",
+            context = new { message_id = replyToMessageId },
+            text = new { body = message },
+        }, cancellationToken);
+
+    public Task<string?> SendReactionAsync(string phoneNumberId, string accessToken, string to, string messageId, string? emoji, CancellationToken cancellationToken = default) =>
+        SendAsync(WhatsAppSenderMode.Tenant, accessToken, phoneNumberId, ApiVersion, new
+        {
+            messaging_product = "whatsapp",
+            recipient_type = "individual",
+            to,
+            type = "reaction",
+            reaction = new { message_id = messageId, emoji = emoji ?? string.Empty },
+        }, cancellationToken);
+
+    public Task<string?> SendTemplateMessageAsync(string phoneNumberId, string accessToken, string to, string templateName, string languageCode, CancellationToken cancellationToken = default) =>
+        SendAsync(WhatsAppSenderMode.Tenant, accessToken, phoneNumberId, ApiVersion, new
+        {
+            messaging_product = "whatsapp",
+            to,
+            type = "template",
+            template = new { name = templateName, language = new { code = languageCode } },
+        }, cancellationToken);
+
     public Task<string?> SendPlatformTextMessageAsync(string to, string message, CancellationToken cancellationToken = default)
     {
         var (accessToken, phoneNumberId, apiVersion) = ResolvePlatformCredentials();

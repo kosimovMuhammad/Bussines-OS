@@ -2,6 +2,7 @@ using BusinessOS.Application.Abstraction;
 using BusinessOS.Application.Constants;
 using BusinessOS.Application.Services;
 using BusinessOS.Application.ViewModels.Communications;
+using BusinessOS.Domain.Enums;
 using BusinessOS.WebApi.Authorization;
 using BusinessOS.WebApi.Extensions;
 using FluentValidation;
@@ -16,6 +17,7 @@ namespace BusinessOS.WebApi.Controllers;
 [RequireModule(ModuleName.Communications)]
 public class CommunicationsController(
     ICommunicationsService communicationsService,
+    IMessageActionsService actions,
     ICurrentUserContext currentUser,
     IValidator<CreateNoteRequest> createNoteValidator) : ControllerBase
 {
@@ -28,5 +30,22 @@ public class CommunicationsController(
     {
         await createNoteValidator.ValidateAndThrowAppAsync(request, ct);
         return Ok(await communicationsService.CreateNoteAsync(currentUser.CompanyId!, request, ct));
+    }
+
+    // What this channel's API allows (edit/delete for the customer, reactions, voice, stickers, ...). Drives which
+    // actions the UI offers.
+    [HttpGet("channels/{channel}/capabilities")]
+    public IActionResult Capabilities(CommunicationChannel channel) => Ok(ChannelCapabilities.For(channel));
+
+    // Owner/Admin: customer messages that staff reported.
+    [HttpGet("reports")]
+    public async Task<IActionResult> Reports([FromQuery] QueryReportsRequest query, CancellationToken ct) =>
+        Ok(await actions.ListReportsAsync(currentUser.ToChatActor(), query, ct));
+
+    [HttpPost("reports/{id}/resolve")]
+    public async Task<IActionResult> ResolveReport(string id, CancellationToken ct)
+    {
+        await actions.ResolveReportAsync(currentUser.ToChatActor(), id, ct);
+        return NoContent();
     }
 }

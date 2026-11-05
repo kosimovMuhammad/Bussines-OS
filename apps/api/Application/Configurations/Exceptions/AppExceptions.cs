@@ -78,3 +78,12 @@ public class CodedAppException(string code, string message, int statusCode = 422
     public string Code { get; } = code;
     public int StatusCode { get; } = statusCode;
 }
+
+// The channel's API cannot do this (e.g. editing a sent Instagram message). 422 + code
+// "channel_feature_not_supported" so the UI can hide/disable the action with a translated reason.
+public class ChannelFeatureNotSupportedException(string channel, string feature)
+    : CodedAppException("channel_feature_not_supported", $"{channel} does not support '{feature}'.", 422)
+{
+    public string Channel { get; } = channel;
+    public string Feature { get; } = feature;
+}

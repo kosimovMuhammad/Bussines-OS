@@ -1,0 +1,231 @@
+using BusinessOS.Application.Abstraction;
+using BusinessOS.Application.Configurations.Exceptions;
+using BusinessOS.Application.ViewModels.Telegram;
+using BusinessOS.Domain.Entities;
+using BusinessOS.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
+
+namespace BusinessOS.Application.Services;
+
+public record OutboundMessage(
+    string Text,
+    string? ReplyToProviderMessageId = null,
+    IReadOnlyList<IReadOnlyList<TelegramButton>>? Buttons = null,
+    string? WhatsAppTemplateName = null,
+    string? WhatsAppTemplateLanguage = null,
+    string? EmailSubject = null);
+
+// Every provider call the chat needs, behind one seam. The domain services (MessageActionsService, ...) never
+// talk to Telegram/Meta/Gmail directly; they ask the gateway, which resolves the right connected account for
+// the CONVERSATION (not "whichever is newest") and throws ChannelFeatureNotSupportedException for things the
+// provider's API cannot do. Provider failures surface as ExternalServiceException (callers classify them with
+// ExternalSendErrorMapper: 401 reconnect, 422 rejected, 429 rate limited, 503 timeout).
+public interface IChannelGateway
+{
+    // Returns the provider's message id (null if the provider returned none). Notes/calls have no provider.
+    Task<string?> SendAsync(Conversation conversation, Contact? contact, OutboundMessage message, CancellationToken cancellationToken = default);
+
+    Task EditAsync(Conversation conversation, Communication message, string newText, CancellationToken cancellationToken = default);
+
+    Task DeleteAsync(Conversation conversation, Communication message, CancellationToken cancellationToken = default);
+
+    // emoji == null removes the reaction.
+    Task ReactAsync(Conversation conversation, Communication message, string? emoji, CancellationToken cancellationToken = default);
+}
+
+public class ChannelGateway(
+    IAppDbContext db,
+    ITelegramApiClient telegram,
+    IWhatsAppClient whatsApp,
+    IInstagramApiClient instagram,
+    IGmailClient gmail,
+    IOutlookClient outlook,
+    ITokenCipher tokenCipher) : IChannelGateway
+{
+    // Telegram refuses deleteMessage for messages older than 48 hours.
+    public static readonly TimeSpan TelegramDeleteWindow = TimeSpan.FromHours(48);
+
+    public async Task<string?> SendAsync(Conversation conversation, Contact? contact, OutboundMessage message, CancellationToken cancellationToken = default)
+    {
+        switch (conversation.Channel)
+        {
+            case CommunicationChannel.Telegram:
+            {
+                var (token, chatId) = await TelegramTargetAsync(conversation, cancellationToken);
+                long? reply = long.TryParse(message.ReplyToProviderMessageId, out var r) ? r : null;
+                var id = await telegram.SendMessageAsync(token, chatId, message.Text, reply, message.Buttons, cancellationToken);
+                return id?.ToString();
+            }
+
+            case CommunicationChannel.Whatsapp:
+            {
+                var (account, to) = await WhatsAppTargetAsync(conversation, contact, cancellationToken);
+                var token = tokenCipher.Decrypt(account.EncryptedAccessToken);
+                if (message.WhatsAppTemplateName is not null)
+                {
+                    return await whatsApp.SendTemplateMessageAsync(account.PhoneNumberId, token, to, message.WhatsAppTemplateName, message.WhatsAppTemplateLanguage ?? "en", cancellationToken);
+                }
+
+                return message.ReplyToProviderMessageId is { } replyTo
+                    ? await whatsApp.SendTextReplyAsync(account.PhoneNumberId, token, to, message.Text, replyTo, cancellationToken)
+                    : await whatsApp.SendTextMessageAsync(account.PhoneNumberId, token, to, message.Text, cancellationToken);
+            }
+
+            case CommunicationChannel.Instagram:
+            {
+                var (account, igsid) = await InstagramTargetAsync(conversation, cancellationToken);
+                var token = tokenCipher.Decrypt(account.EncryptedAccessToken);
+                return message.ReplyToProviderMessageId is { } replyTo
+                    ? await instagram.SendReplyAsync(token, account.InstagramBusinessAccountId, igsid, message.Text, replyTo, cancellationToken)
+                    : await instagram.SendMessageAsync(token, account.InstagramBusinessAccountId, igsid, message.Text, cancellationToken);
+            }
+
+            case CommunicationChannel.Email:
+            {
+                var to = contact?.Email ?? (conversation.ExternalThreadId.Contains('@') ? conversation.ExternalThreadId : null)
+                    ?? throw new BadRequestException("This conversation has no email address to send to");
+                var connection = await db.OAuthConnections.IgnoreQueryFilters()
+                        .Where(c => c.CompanyId == conversation.CompanyId && (c.Provider == OAuthProvider.Google || c.Provider == OAuthProvider.Microsoft))
+                        .OrderByDescending(c => c.Id == conversation.ChannelAccountId).ThenByDescending(c => c.UpdatedAt)
+                        .FirstOrDefaultAsync(cancellationToken)
+                    ?? throw new BadRequestException("No email account connected. Connect Gmail/Outlook in Settings first");
+                var token = tokenCipher.Decrypt(connection.EncryptedAccessToken);
+                var subject = string.IsNullOrWhiteSpace(message.EmailSubject) ? "(no subject)" : message.EmailSubject;
+                return connection.Provider == OAuthProvider.Google
+                    ? await gmail.SendEmailAsync(token, to, subject, message.Text, cancellationToken)
+                    : await outlook.SendEmailAsync(token, to, subject, message.Text, cancellationToken);
+            }
+
+            case CommunicationChannel.ManualNote or CommunicationChannel.PhoneCall:
+                return null; // internal only - nothing leaves the CRM
+
+            default:
+                throw new ChannelFeatureNotSupportedException(conversation.Channel.ToString(), "send");
+        }
+    }
+
+    public async Task EditAsync(Conversation conversation, Communication message, string newText, CancellationToken cancellationToken = default)
+    {
+        if (conversation.Channel != CommunicationChannel.Telegram)
+        {
+            throw new ChannelFeatureNotSupportedException(conversation.Channel.ToString(), "edit_for_customer");
+        }
+
+        var (token, chatId) = await TelegramTargetAsync(conversation, cancellationToken);
+        var hasMedia = message.Attachments.Count > 0 && message.Attachments.Any(a => a.Type != MessageAttachmentType.Sticker);
+        await telegram.EditMessageTextAsync(token, chatId, RequireTelegramMessageId(message), newText, hasMedia, cancellationToken);
+    }
+
+    public async Task DeleteAsync(Conversation conversation, Communication message, CancellationToken cancellationToken = default)
+    {
+        if (conversation.Channel != CommunicationChannel.Telegram)
+        {
+            throw new ChannelFeatureNotSupportedException(conversation.Channel.ToString(), "delete_for_customer");
+        }
+
+        if (DateTime.UtcNow - message.Timestamp > TelegramDeleteWindow)
+        {
+            throw new CodedAppException("telegram_delete_window_expired", "Telegram only allows deleting messages sent in the last 48 hours.", 422);
+        }
+
+        var (token, chatId) = await TelegramTargetAsync(conversation, cancellationToken);
+        await telegram.DeleteMessageAsync(token, chatId, RequireTelegramMessageId(message), cancellationToken);
+    }
+
+    public async Task ReactAsync(Conversation conversation, Communication message, string? emoji, CancellationToken cancellationToken = default)
+    {
+        switch (conversation.Channel)
+        {
+            case CommunicationChannel.Telegram:
+            {
+                var (token, chatId) = await TelegramTargetAsync(conversation, cancellationToken);
+                await telegram.SetReactionAsync(token, chatId, RequireTelegramMessageId(message), emoji, cancellationToken);
+                return;
+            }
+
+            case CommunicationChannel.Whatsapp:
+            {
+                // Meta: reactions can only be sent to messages RECEIVED from the customer.
+                if (message.Direction != CommunicationDirection.Inbound)
+                {
+                    throw new CodedAppException("whatsapp_react_inbound_only", "WhatsApp only allows reacting to messages received from the customer.", 422);
+                }
+
+                var contact = conversation.ContactId is null ? null : await db.Contacts.IgnoreQueryFilters().FirstOrDefaultAsync(c => c.Id == conversation.ContactId && c.CompanyId == conversation.CompanyId, cancellationToken);
+                var (account, to) = await WhatsAppTargetAsync(conversation, contact, cancellationToken);
+                await whatsApp.SendReactionAsync(account.PhoneNumberId, tokenCipher.Decrypt(account.EncryptedAccessToken), to, message.ProviderMessageId ?? throw MissingProviderId(), emoji, cancellationToken);
+                return;
+            }
+
+            case CommunicationChannel.Instagram:
+            {
+                var (account, igsid) = await InstagramTargetAsync(conversation, cancellationToken);
+                await instagram.ReactAsync(tokenCipher.Decrypt(account.EncryptedAccessToken), account.InstagramBusinessAccountId, igsid, message.ProviderMessageId ?? throw MissingProviderId(), emoji, cancellationToken);
+                return;
+            }
+
+            default:
+                throw new ChannelFeatureNotSupportedException(conversation.Channel.ToString(), "react");
+        }
+    }
+
+    // ---------------------------------------------------------------- recipients / accounts
+
+    private async Task<(string BotToken, long ChatId)> TelegramTargetAsync(Conversation conversation, CancellationToken cancellationToken)
+    {
+        var link = await db.TelegramChatLinks.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(l => l.CompanyId == conversation.CompanyId && l.ConversationId == conversation.Id, cancellationToken);
+        var chatId = link?.ChatId ?? (long.TryParse(conversation.ExternalThreadId, out var parsed) ? parsed : throw new BadRequestException("This conversation has no Telegram chat"));
+
+        var linkAccountId = link?.TelegramAccountId;
+        var account = await db.TelegramAccounts.IgnoreQueryFilters()
+            .Where(a => a.CompanyId == conversation.CompanyId && a.IsActive)
+            .OrderByDescending(a => a.Id == conversation.ChannelAccountId).ThenByDescending(a => a.Id == linkAccountId).ThenByDescending(a => a.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new BadRequestException("No Telegram bot connected. Connect a Telegram bot in Settings first");
+        return (tokenCipher.Decrypt(account.EncryptedBotToken), chatId);
+    }
+
+    private async Task<(WhatsAppAccount Account, string To)> WhatsAppTargetAsync(Conversation conversation, Contact? contact, CancellationToken cancellationToken)
+    {
+        var account = await db.WhatsAppAccounts.IgnoreQueryFilters()
+            .Where(a => a.CompanyId == conversation.CompanyId && a.IsActive)
+            .OrderByDescending(a => a.Id == conversation.ChannelAccountId).ThenByDescending(a => a.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new BadRequestException("No WhatsApp account connected. Connect WhatsApp Business in Settings first");
+
+        var phone = conversation.ExternalThreadId.StartsWith("legacy:", StringComparison.Ordinal) ? contact?.Phone : conversation.ExternalThreadId;
+        if (string.IsNullOrWhiteSpace(phone))
+        {
+            throw new BadRequestException("This conversation has no phone number");
+        }
+
+        return (account, WhatsAppPhoneNumberNormalizer.NormalizeForWhatsApp(phone));
+    }
+
+    private async Task<(InstagramAccount Account, string Igsid)> InstagramTargetAsync(Conversation conversation, CancellationToken cancellationToken)
+    {
+        var account = await db.InstagramAccounts.IgnoreQueryFilters()
+            .Where(a => a.CompanyId == conversation.CompanyId && a.IsActive)
+            .OrderByDescending(a => a.Id == conversation.ChannelAccountId).ThenByDescending(a => a.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken)
+            ?? throw new BadRequestException("No Instagram account connected. Connect Instagram in Settings first");
+
+        var igsid = conversation.ExternalThreadId;
+        if (igsid.StartsWith("legacy:", StringComparison.Ordinal))
+        {
+            igsid = await db.InstagramConversationLinks.IgnoreQueryFilters()
+                .Where(l => l.CompanyId == conversation.CompanyId && l.ConversationId == conversation.Id)
+                .Select(l => l.InstagramScopedId).FirstOrDefaultAsync(cancellationToken)
+                ?? throw new BadRequestException("This conversation has no Instagram recipient");
+        }
+
+        return (account, igsid);
+    }
+
+    private static long RequireTelegramMessageId(Communication message) =>
+        long.TryParse(message.ProviderMessageId, out var id) ? id : throw MissingProviderId();
+
+    private static Exception MissingProviderId() =>
+        new CodedAppException("message_not_delivered", "This message was never delivered to the provider, so it cannot be changed there.", 422);
+}

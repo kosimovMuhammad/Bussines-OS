@@ -20,6 +20,8 @@ public static class DependencyInjection
         services.AddScoped<ITimeEntriesService, TimeEntriesService>();
         services.AddScoped<ICommunicationsService, CommunicationsService>();
         services.AddScoped<IConversationsService, ConversationsService>();
+        services.AddScoped<IMessageActionsService, MessageActionsService>();
+        services.AddScoped<IChannelGateway, ChannelGateway>();
         services.AddScoped<IInvoicingService, InvoicingService>();
         services.AddScoped<IFilesService, FilesService>();
         services.AddScoped<IWhatsAppService, WhatsAppService>();

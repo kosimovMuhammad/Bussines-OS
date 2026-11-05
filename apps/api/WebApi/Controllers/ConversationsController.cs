@@ -16,8 +16,10 @@ namespace BusinessOS.WebApi.Controllers;
 [RequireModule(ModuleName.Communications)]
 public class ConversationsController(
     IConversationsService conversations,
+    IMessageActionsService actions,
     ICurrentUserContext currentUser,
-    IValidator<UpdateConversationRequest> updateValidator) : ControllerBase
+    IValidator<UpdateConversationRequest> updateValidator,
+    IValidator<SendMessageRequest> sendValidator) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> List([FromQuery] QueryConversationsRequest query, CancellationToken ct) =>
@@ -36,6 +38,18 @@ public class ConversationsController(
     public async Task<IActionResult> Messages(string id, [FromQuery] string? before, [FromQuery] int limit = 50, CancellationToken ct = default) =>
         Ok(await conversations.ListMessagesAsync(currentUser.CompanyId!, currentUser.UserId!, id, before, limit, ct));
 
+    // Unified send for every channel (text, reply, template, Telegram buttons; attachments arrive with Part E).
+    [HttpPost("{id}/messages")]
+    public async Task<IActionResult> Send(string id, SendMessageRequest request, CancellationToken ct)
+    {
+        await sendValidator.ValidateAndThrowAppAsync(request, ct);
+        return Ok(await actions.SendAsync(currentUser.ToChatActor(), id, request, ct));
+    }
+
+    [HttpGet("{id}/pinned")]
+    public async Task<IActionResult> Pinned(string id, CancellationToken ct) =>
+        Ok(await actions.ListPinnedAsync(currentUser.ToChatActor(), id, ct));
+
     [HttpPost("{id}/read")]
     public async Task<IActionResult> MarkRead(string id, [FromBody] MarkConversationReadRequest? request, CancellationToken ct) =>
         Ok(await conversations.MarkReadAsync(currentUser.CompanyId!, currentUser.UserId!, id, request ?? new MarkConversationReadRequest(), ct));
@@ -44,6 +58,6 @@ public class ConversationsController(
     public async Task<IActionResult> Update(string id, UpdateConversationRequest request, CancellationToken ct)
     {
         await updateValidator.ValidateAndThrowAppAsync(request, ct);
-        return Ok(await conversations.UpdateAsync(currentUser.CompanyId!, currentUser.UserId!, id, request, ct));
+        return Ok(await conversations.UpdateAsync(currentUser.CompanyId!, currentUser.UserId!, id, request, currentUser.Role ?? Domain.Enums.Role.ReadOnly, ct));
     }
 }

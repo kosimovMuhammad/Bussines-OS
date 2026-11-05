@@ -268,6 +268,49 @@ public class InstagramApiClient(IHttpClientFactory httpClientFactory, IConfigura
         return ParseMessageId(body);
     }
 
+    public async Task<string?> SendReplyAsync(string accessToken, string igUserId, string recipientIgsid, string text, string replyToMid, CancellationToken cancellationToken = default) =>
+        ParseMessageId(await PostMessagesAsync(accessToken, igUserId, new
+        {
+            recipient = new { id = recipientIgsid },
+            message = new { text },
+            reply_to = new { mid = replyToMid },
+        }, "SendReply", cancellationToken));
+
+    public async Task ReactAsync(string accessToken, string igUserId, string recipientIgsid, string messageId, string? emoji, CancellationToken cancellationToken = default)
+    {
+        object payload = string.IsNullOrEmpty(emoji)
+            ? new { recipient = new { id = recipientIgsid }, sender_action = "unreact", payload = new { message_id = messageId } }
+            : new { recipient = new { id = recipientIgsid }, sender_action = "react", payload = new { message_id = messageId, reaction = emoji } };
+        await PostMessagesAsync(accessToken, igUserId, payload, "React", cancellationToken);
+    }
+
+    private async Task<string> PostMessagesAsync(string accessToken, string igUserId, object payload, string method, CancellationToken cancellationToken)
+    {
+        var client = CreateClient();
+        var query = HttpUtility.ParseQueryString(string.Empty);
+        query["access_token"] = accessToken;
+
+        HttpResponseMessage response;
+        string body;
+        try
+        {
+            response = await client.PostAsJsonAsync($"{BaseUrl}/{ApiVersion}/{igUserId}/messages?{query}", payload, cancellationToken);
+            body = await response.Content.ReadAsStringAsync(cancellationToken);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            logger.LogWarning(ex, "Instagram API request '{Method}' failed to complete", method);
+            throw new ExternalServiceException("Instagram API request timed out or is unreachable") { IsTimeout = true };
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            ThrowForError(body, response.StatusCode, method, response.Headers.RetryAfter?.Delta);
+        }
+
+        return body;
+    }
+
     public async Task SubscribeWebhookAsync(string accessToken, string igUserId, CancellationToken cancellationToken = default)
     {
         var client = CreateClient();

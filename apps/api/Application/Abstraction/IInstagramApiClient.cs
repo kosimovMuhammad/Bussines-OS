@@ -35,6 +35,12 @@ public interface IInstagramApiClient
     // the App Dashboard, not per call.
     Task SubscribeWebhookAsync(string accessToken, string igUserId, CancellationToken cancellationToken = default);
 
+    // Reply to a specific message (reply_to.mid).
+    Task<string?> SendReplyAsync(string accessToken, string igUserId, string recipientIgsid, string text, string replyToMid, CancellationToken cancellationToken = default);
+
+    // sender_action react / unreact on a message. emoji == null removes the reaction.
+    Task ReactAsync(string accessToken, string igUserId, string recipientIgsid, string messageId, string? emoji, CancellationToken cancellationToken = default);
+
     // Public profile of a customer who messaged us (User Profile API: name, username, profile_pic, is_verified_user).
     // Any field may be null. profile_pic is a short-lived CDN URL - copy the image, never store the URL.
     Task<InstagramUserProfile> GetUserProfileAsync(string accessToken, string instagramScopedId, CancellationToken cancellationToken = default);

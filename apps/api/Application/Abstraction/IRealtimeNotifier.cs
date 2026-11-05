@@ -15,4 +15,12 @@ public interface IRealtimeNotifier
     // company-level, not branch-scoped: only Owner and Admin may see them (see
     // DataContext.ApplyConversationFilter), so the event must not reach every connected client.
     Task NotifyCompanyLevelCommunicationAsync(string companyId, CommunicationDto communication, CancellationToken cancellationToken = default);
+
+    Task PublishAsync(ChatEvent chatEvent, CancellationToken cancellationToken = default);
 }
+
+// A chat event for the conversation list / open chat (names: MessageCreated, MessageUpdated, MessageDeleted,
+// ReactionChanged, MessagePinned, ConversationUpdated, UnreadCountsChanged, ContactProfileUpdated, ...).
+// Audience mirrors the visibility rules: CompanyLevel (unlinked chat) = Owner+Admin only; else BranchId null =
+// everyone in the company, non-null = Owners + that branch.
+public record ChatEvent(string CompanyId, string ConversationId, string? BranchId, bool CompanyLevel, string Name, object Payload);

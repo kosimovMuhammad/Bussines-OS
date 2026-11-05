@@ -25,6 +25,10 @@ public class Communication : IContactBranchScoped
     public ICollection<MessageAttachment> Attachments { get; set; } = new List<MessageAttachment>();
     public ICollection<MessageReaction> Reactions { get; set; } = new List<MessageReaction>();
 
+    // Inline-keyboard buttons that came with / were sent with this message (Telegram). JSON array of rows:
+    // [[{"text":"Open","url":"https://..."},{"text":"Yes","callback_data":"yes"}]]. Returned as MessageDto.buttons.
+    public string? ButtonsJson { get; set; }
+
     // Provider's id for this message. Unique per (CompanyId, Channel, ConversationId) - Telegram
     // message ids are only unique within a chat.
     public string? ProviderMessageId { get; set; }

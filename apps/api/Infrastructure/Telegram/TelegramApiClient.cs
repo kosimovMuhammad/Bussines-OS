@@ -36,7 +36,54 @@ public class TelegramApiClient(IHttpClientFactory httpClientFactory, ILogger<Tel
         }, cancellationToken);
 
     public Task SetWebhookAsync(string botToken, string webhookUrl, string secretToken, CancellationToken cancellationToken = default) =>
-        SendAsync<JsonElement>(botToken, "setWebhook", new { url = webhookUrl, secret_token = secretToken }, cancellationToken);
+        SendAsync<JsonElement>(botToken, "setWebhook", new
+        {
+            url = webhookUrl,
+            secret_token = secretToken,
+            // message_reaction is NOT in Telegram's default allowed_updates; edits and button presses are listed explicitly too.
+            allowed_updates = new[] { "message", "edited_message", "callback_query", "message_reaction" },
+        }, cancellationToken);
+
+    public async Task<long?> SendMessageAsync(string botToken, long chatId, string text, long? replyToMessageId, IReadOnlyList<IReadOnlyList<TelegramButton>>? buttons, CancellationToken cancellationToken = default)
+    {
+        var payload = new Dictionary<string, object?> { ["chat_id"] = chatId, ["text"] = text };
+        if (replyToMessageId is { } reply)
+        {
+            payload["reply_parameters"] = new { message_id = reply, allow_sending_without_reply = true };
+        }
+
+        if (buttons is { Count: > 0 })
+        {
+            payload["reply_markup"] = new { inline_keyboard = buttons };
+        }
+
+        var sent = await SendAsync<TelegramMessage>(botToken, "sendMessage", payload, cancellationToken);
+        return sent?.MessageId;
+    }
+
+    public Task EditMessageTextAsync(string botToken, long chatId, long messageId, string text, bool isCaption, CancellationToken cancellationToken = default) =>
+        isCaption
+            ? SendAsync<JsonElement>(botToken, "editMessageCaption", new { chat_id = chatId, message_id = messageId, caption = text }, cancellationToken)
+            : SendAsync<JsonElement>(botToken, "editMessageText", new { chat_id = chatId, message_id = messageId, text }, cancellationToken);
+
+    public Task DeleteMessageAsync(string botToken, long chatId, long messageId, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(botToken, "deleteMessage", new { chat_id = chatId, message_id = messageId }, cancellationToken);
+
+    public Task SetReactionAsync(string botToken, long chatId, long messageId, string? emoji, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(botToken, "setMessageReaction", new
+        {
+            chat_id = chatId,
+            message_id = messageId,
+            reaction = emoji is null ? Array.Empty<object>() : new object[] { new { type = "emoji", emoji } },
+        }, cancellationToken);
+
+    public Task PinMessageAsync(string botToken, long chatId, long messageId, bool pin, CancellationToken cancellationToken = default) =>
+        pin
+            ? SendAsync<JsonElement>(botToken, "pinChatMessage", new { chat_id = chatId, message_id = messageId, disable_notification = true }, cancellationToken)
+            : SendAsync<JsonElement>(botToken, "unpinChatMessage", new { chat_id = chatId, message_id = messageId }, cancellationToken);
+
+    public Task AnswerCallbackQueryAsync(string botToken, string callbackQueryId, CancellationToken cancellationToken = default) =>
+        SendAsync<JsonElement>(botToken, "answerCallbackQuery", new { callback_query_id = callbackQueryId }, cancellationToken);
 
     public async Task<string?> GetProfilePhotoFileIdAsync(string botToken, long userId, CancellationToken cancellationToken = default)
     {

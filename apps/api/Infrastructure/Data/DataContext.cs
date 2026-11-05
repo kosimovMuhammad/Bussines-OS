@@ -33,6 +33,7 @@ public class DataContext(DbContextOptions<DataContext> options, ICurrentTenantCo
     public DbSet<MessageAttachment> MessageAttachments => Set<MessageAttachment>();
     public DbSet<MessageReaction> MessageReactions => Set<MessageReaction>();
     public DbSet<MessageHiddenForUser> MessageHiddenForUsers => Set<MessageHiddenForUser>();
+    public DbSet<MessageReport> MessageReports => Set<MessageReport>();
     public DbSet<OAuthConnection> OAuthConnections => Set<OAuthConnection>();
     public DbSet<WhatsAppAccount> WhatsAppAccounts => Set<WhatsAppAccount>();
     public DbSet<TelegramAccount> TelegramAccounts => Set<TelegramAccount>();
