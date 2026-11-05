@@ -4339,7 +4339,7 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.HasOne("BusinessOS.Domain.Entities.Conversation", "Conversation")
                         .WithMany("Messages")
                         .HasForeignKey("ConversationId")
-                        .OnDelete(DeleteBehavior.Cascade);
+                        .OnDelete(DeleteBehavior.ClientNoAction);
 
                     b.HasOne("BusinessOS.Domain.Entities.User", null)
                         .WithMany()

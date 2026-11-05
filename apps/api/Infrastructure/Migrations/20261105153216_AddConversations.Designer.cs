@@ -13,7 +13,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace BusinessOS.Infrastructure.Migrations
 {
     [DbContext(typeof(DataContext))]
-    [Migration("20261105143832_AddConversations")]
+    [Migration("20261105153216_AddConversations")]
     partial class AddConversations
     {
         /// <inheritdoc />
@@ -4342,7 +4342,7 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.HasOne("BusinessOS.Domain.Entities.Conversation", "Conversation")
                         .WithMany("Messages")
                         .HasForeignKey("ConversationId")
-                        .OnDelete(DeleteBehavior.Cascade);
+                        .OnDelete(DeleteBehavior.ClientNoAction);
 
                     b.HasOne("BusinessOS.Domain.Entities.User", null)
                         .WithMany()

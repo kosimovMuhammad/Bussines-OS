@@ -22,12 +22,20 @@ public class CommunicationConfiguration : IEntityTypeConfiguration<Communication
 
         builder.Property(cm => cm.AttachmentsJson).HasColumnName("attachments").HasColumnType("jsonb");
 
-        // Cascade: deleting a conversation removes its messages. Nullable only until the backfill
-        // migration has run (a later migration makes it required).
+        // Message history must never be deleted as a side effect: a conversation that still has
+        // messages cannot be deleted. Conversations are ARCHIVED (IsArchived); a hard delete, if ever
+        // needed, is an explicit audit-logged admin action that removes the messages first.
+        // ClientNoAction (not Restrict, not NoAction): same protection against deleting a conversation directly, but the
+        // check runs at the END of the statement, so deleting a whole company - which cascades to both
+        // its conversations and its communications in one statement - still works regardless of the
+        // order Postgres processes them (RESTRICT is immediate and would make that order-dependent).
+        // EF-side it must be ClientNoAction: plain NoAction makes EF null the FK of TRACKED messages
+        // when their conversation is removed, silently orphaning the history.
+        // Nullable only until the backfill migration has run (a later migration makes it required).
         builder.HasOne(cm => cm.Conversation)
             .WithMany(c => c.Messages)
             .HasForeignKey(cm => cm.ConversationId)
-            .OnDelete(DeleteBehavior.Cascade);
+            .OnDelete(DeleteBehavior.ClientNoAction);
 
         builder.HasOne(cm => cm.SenderUser)
             .WithMany()

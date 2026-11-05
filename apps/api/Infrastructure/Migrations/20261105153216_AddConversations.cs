@@ -464,8 +464,7 @@ namespace BusinessOS.Infrastructure.Migrations
                 table: "communications",
                 column: "conversationId",
                 principalTable: "conversations",
-                principalColumn: "id",
-                onDelete: ReferentialAction.Cascade);
+                principalColumn: "id");
 
             migrationBuilder.AddForeignKey(
                 name: "FK_communications_users_deletedByUserId",
