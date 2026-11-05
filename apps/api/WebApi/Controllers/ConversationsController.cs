@@ -1,0 +1,49 @@
+using BusinessOS.Application.Abstraction;
+using BusinessOS.Application.Constants;
+using BusinessOS.Application.Services;
+using BusinessOS.Application.ViewModels.Communications;
+using BusinessOS.WebApi.Authorization;
+using BusinessOS.WebApi.Extensions;
+using FluentValidation;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace BusinessOS.WebApi.Controllers;
+
+[ApiController]
+[Route("conversations")]
+[Authorize]
+[RequireModule(ModuleName.Communications)]
+public class ConversationsController(
+    IConversationsService conversations,
+    ICurrentUserContext currentUser,
+    IValidator<UpdateConversationRequest> updateValidator) : ControllerBase
+{
+    [HttpGet]
+    public async Task<IActionResult> List([FromQuery] QueryConversationsRequest query, CancellationToken ct) =>
+        Ok(await conversations.ListAsync(currentUser.CompanyId!, currentUser.UserId!, query, ct));
+
+    // Per-channel unread badges for the tabs. Declared before {id} so "unread-counts" is not read as an id.
+    [HttpGet("unread-counts")]
+    public async Task<IActionResult> UnreadCounts(CancellationToken ct) =>
+        Ok(await conversations.GetUnreadCountsAsync(currentUser.CompanyId!, currentUser.UserId!, ct));
+
+    [HttpGet("{id}")]
+    public async Task<IActionResult> Get(string id, CancellationToken ct) =>
+        Ok(await conversations.GetAsync(currentUser.CompanyId!, currentUser.UserId!, id, ct));
+
+    [HttpGet("{id}/messages")]
+    public async Task<IActionResult> Messages(string id, [FromQuery] string? before, [FromQuery] int limit = 50, CancellationToken ct = default) =>
+        Ok(await conversations.ListMessagesAsync(currentUser.CompanyId!, currentUser.UserId!, id, before, limit, ct));
+
+    [HttpPost("{id}/read")]
+    public async Task<IActionResult> MarkRead(string id, [FromBody] MarkConversationReadRequest? request, CancellationToken ct) =>
+        Ok(await conversations.MarkReadAsync(currentUser.CompanyId!, currentUser.UserId!, id, request ?? new MarkConversationReadRequest(), ct));
+
+    [HttpPatch("{id}")]
+    public async Task<IActionResult> Update(string id, UpdateConversationRequest request, CancellationToken ct)
+    {
+        await updateValidator.ValidateAndThrowAppAsync(request, ct);
+        return Ok(await conversations.UpdateAsync(currentUser.CompanyId!, currentUser.UserId!, id, request, ct));
+    }
+}

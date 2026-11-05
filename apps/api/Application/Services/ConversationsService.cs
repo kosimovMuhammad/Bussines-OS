@@ -1,0 +1,417 @@
+using System.Globalization;
+using System.Text;
+using BusinessOS.Application.Abstraction;
+using BusinessOS.Application.Configurations.Exceptions;
+using BusinessOS.Application.ViewModels.Communications;
+using BusinessOS.Domain.Entities;
+using BusinessOS.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
+
+namespace BusinessOS.Application.Services;
+
+// Read side of the chat: the conversation list, one conversation, its message history, read state.
+//
+// Visibility: every conversation lookup goes through db.Conversations, whose global query filter already
+// applies contact-branch scoping AND "unlinked chats are Owner/Admin only". A conversation the caller may
+// not see is reported as 404 (not 403) so its existence does not leak. Every query also carries an explicit
+// CompanyId predicate (defence in depth).
+public class ConversationsService(IAppDbContext db, IFileStorageService storage, IUniqueViolationDetector uniqueViolations) : IConversationsService
+{
+    private const int DefaultLimit = 30;
+    private const int MaxLimit = 100;
+    private static readonly TimeSpan WhatsAppWindow = TimeSpan.FromHours(24);
+
+    public async Task<ConversationPageDto> ListAsync(string companyId, string userId, QueryConversationsRequest q, CancellationToken cancellationToken = default)
+    {
+        var limit = Math.Clamp(q.Limit <= 0 ? DefaultLimit : q.Limit, 1, MaxLimit);
+
+        var query = db.Conversations.Where(c => c.CompanyId == companyId && c.IsArchived == q.Archived);
+
+        if (q.Channel is { } channel)
+        {
+            query = query.Where(c => c.Channel == channel);
+        }
+
+        if (q.Linked is { } linked)
+        {
+            query = linked ? query.Where(c => c.ContactId != null) : query.Where(c => c.ContactId == null);
+        }
+
+        if (!string.IsNullOrWhiteSpace(q.AssignedTo))
+        {
+            if (q.AssignedTo == "none")
+            {
+                query = query.Where(c => c.AssignedUserId == null);
+            }
+            else
+            {
+                var assignee = q.AssignedTo == "me" ? userId : q.AssignedTo;
+                query = query.Where(c => c.AssignedUserId == assignee);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(q.Search))
+        {
+            var term = q.Search.Trim().ToLowerInvariant();
+            query = query.Where(c =>
+                (c.Contact != null && (c.Contact.FirstName.ToLower().Contains(term) || (c.Contact.LastName != null && c.Contact.LastName.ToLower().Contains(term))))
+                || (c.ExternalDisplayName != null && c.ExternalDisplayName.ToLower().Contains(term))
+                || (c.ExternalUsername != null && c.ExternalUsername.ToLower().Contains(term))
+                || (c.LastMessagePreview != null && c.LastMessagePreview.ToLower().Contains(term)));
+        }
+
+        if (q.UnreadOnly)
+        {
+            var unread = UnreadMessages(companyId, userId);
+            query = query.Where(c => unread.Any(m => m.ConversationId == c.Id));
+        }
+
+        if (TryDecodeCursor(q.Cursor, out var cursorAt, out var cursorId))
+        {
+            query = query.Where(c => (c.LastMessageAt ?? c.CreatedAt) < cursorAt
+                || ((c.LastMessageAt ?? c.CreatedAt) == cursorAt && c.Id.CompareTo(cursorId) < 0));
+        }
+
+        var rows = await query
+            .Include(c => c.Contact)
+            .Include(c => c.AssignedUser)
+            .OrderByDescending(c => c.LastMessageAt ?? c.CreatedAt)
+            .ThenByDescending(c => c.Id)
+            .Take(limit + 1)
+            .ToListAsync(cancellationToken);
+
+        var hasMore = rows.Count > limit;
+        if (hasMore)
+        {
+            rows.RemoveAt(rows.Count - 1);
+        }
+
+        var items = await BuildDtosAsync(companyId, userId, rows, cancellationToken);
+        var next = hasMore && rows.Count > 0 ? EncodeCursor(rows[^1]) : null;
+        return new ConversationPageDto(items, next, hasMore);
+    }
+
+    public async Task<ConversationDto> GetAsync(string companyId, string userId, string conversationId, CancellationToken cancellationToken = default)
+    {
+        var conversation = await db.Conversations
+            .Include(c => c.Contact).Include(c => c.AssignedUser)
+            .SingleOrDefaultAsync(c => c.Id == conversationId && c.CompanyId == companyId, cancellationToken)
+            ?? throw new NotFoundException("Conversation not found");
+
+        return (await BuildDtosAsync(companyId, userId, [conversation], cancellationToken))[0];
+    }
+
+    public async Task<MessagePageDto> ListMessagesAsync(string companyId, string userId, string conversationId, string? before, int limit, CancellationToken cancellationToken = default)
+    {
+        limit = Math.Clamp(limit <= 0 ? 50 : limit, 1, MaxLimit);
+        var conversation = await RequireVisibleAsync(companyId, conversationId, cancellationToken);
+
+        var query = VisibleMessages(companyId, userId).Where(m => m.ConversationId == conversation.Id);
+
+        if (!string.IsNullOrWhiteSpace(before))
+        {
+            var anchor = await db.Communications
+                .Where(m => m.Id == before && m.ConversationId == conversation.Id && m.CompanyId == companyId)
+                .Select(m => new { m.Timestamp, m.Id })
+                .FirstOrDefaultAsync(cancellationToken)
+                ?? throw new BadRequestException("Unknown 'before' message");
+            query = query.Where(m => m.Timestamp < anchor.Timestamp || (m.Timestamp == anchor.Timestamp && m.Id.CompareTo(anchor.Id) < 0));
+        }
+
+        var rows = await query
+            .Include(m => m.Attachments)
+            .Include(m => m.Reactions)
+            .Include(m => m.SenderUser)
+            .OrderByDescending(m => m.Timestamp).ThenByDescending(m => m.Id)
+            .Take(limit + 1)
+            .ToListAsync(cancellationToken);
+
+        var hasMore = rows.Count > limit;
+        if (hasMore)
+        {
+            rows.RemoveAt(rows.Count - 1);
+        }
+
+        rows.Reverse();
+        var contact = conversation.ContactId is null ? null : await db.Contacts.FirstOrDefaultAsync(c => c.Id == conversation.ContactId && c.CompanyId == companyId, cancellationToken);
+        var customerName = DisplayName(conversation, contact);
+        var dtos = await MapMessagesAsync(companyId, userId, rows, customerName, cancellationToken);
+        return new MessagePageDto(dtos, hasMore && rows.Count > 0 ? rows[0].Id : null, hasMore);
+    }
+
+    public async Task<ConversationReadResultDto> MarkReadAsync(string companyId, string userId, string conversationId, MarkConversationReadRequest request, CancellationToken cancellationToken = default)
+    {
+        var conversation = await RequireVisibleAsync(companyId, conversationId, cancellationToken);
+
+        Communication? target;
+        if (!string.IsNullOrWhiteSpace(request.MessageId))
+        {
+            target = await VisibleMessages(companyId, userId).FirstOrDefaultAsync(m => m.Id == request.MessageId && m.ConversationId == conversation.Id, cancellationToken)
+                ?? throw new NotFoundException("Message not found");
+        }
+        else
+        {
+            target = await VisibleMessages(companyId, userId).Where(m => m.ConversationId == conversation.Id)
+                .OrderByDescending(m => m.Timestamp).ThenByDescending(m => m.Id).FirstOrDefaultAsync(cancellationToken);
+        }
+
+        if (target is not null)
+        {
+            for (var attempt = 1; ; attempt++)
+            {
+                var state = await db.ConversationReadStates.FirstOrDefaultAsync(
+                    r => r.ConversationId == conversation.Id && r.UserId == userId && r.CompanyId == companyId, cancellationToken);
+                if (state is null)
+                {
+                    state = new ConversationReadState { ConversationId = conversation.Id, UserId = userId, CompanyId = companyId };
+                    db.ConversationReadStates.Add(state);
+                }
+
+                // The marker only moves forward: marking an older message never re-opens newer ones as unread.
+                var current = state.LastReadMessageId is null
+                    ? null
+                    : await db.Communications.Where(m => m.Id == state.LastReadMessageId).Select(m => new { m.Timestamp, m.Id }).FirstOrDefaultAsync(cancellationToken);
+                if (current is null || target.Timestamp > current.Timestamp || (target.Timestamp == current.Timestamp && string.CompareOrdinal(target.Id, current.Id) > 0))
+                {
+                    state.LastReadMessageId = target.Id;
+                }
+
+                state.LastReadAt = DateTime.UtcNow;
+
+                try
+                {
+                    await db.SaveChangesAsync(cancellationToken);
+                    break;
+                }
+                catch (DbUpdateException ex) when (attempt == 1 && uniqueViolations.IsUniqueViolation(ex))
+                {
+                    // Another request created this user's read state first - redo against fresh state.
+                    db.ChangeTracker.Clear();
+                    conversation = await RequireVisibleAsync(companyId, conversationId, cancellationToken);
+                }
+            }
+        }
+
+        var unread = await UnreadMessages(companyId, userId).CountAsync(m => m.ConversationId == conversation.Id, cancellationToken);
+        var marker = await db.ConversationReadStates.Where(r => r.ConversationId == conversation.Id && r.UserId == userId).Select(r => r.LastReadMessageId).FirstOrDefaultAsync(cancellationToken);
+        return new ConversationReadResultDto(conversation.Id, marker, unread);
+    }
+
+    public async Task<ConversationDto> UpdateAsync(string companyId, string userId, string conversationId, UpdateConversationRequest request, CancellationToken cancellationToken = default)
+    {
+        var conversation = await RequireVisibleAsync(companyId, conversationId, cancellationToken);
+
+        if (request.IsArchived is { } archived)
+        {
+            conversation.IsArchived = archived;
+        }
+
+        if (request.ClearAssignee)
+        {
+            conversation.AssignedUserId = null;
+        }
+        else if (request.AssignedUserId is not null)
+        {
+            var exists = await db.Users.AnyAsync(u => u.Id == request.AssignedUserId && u.CompanyId == companyId, cancellationToken);
+            if (!exists)
+            {
+                throw new NotFoundException("User not found");
+            }
+
+            conversation.AssignedUserId = request.AssignedUserId;
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+        return await GetAsync(companyId, userId, conversationId, cancellationToken);
+    }
+
+    public async Task<UnreadCountsDto> GetUnreadCountsAsync(string companyId, string userId, CancellationToken cancellationToken = default)
+    {
+        // Archived conversations don't count towards the tab badges.
+        var perConversation = await UnreadMessages(companyId, userId)
+            .Where(m => db.Conversations.Any(c => c.Id == m.ConversationId && !c.IsArchived))
+            .GroupBy(m => new { m.Channel, m.ConversationId })
+            .Select(g => new { g.Key.Channel, g.Key.ConversationId, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+
+        var channels = perConversation
+            .GroupBy(x => x.Channel)
+            .OrderBy(g => (int)g.Key)
+            .Select(g => new ChannelUnreadDto(g.Key.ToString(), g.Sum(x => x.Count), g.Count()))
+            .ToList();
+        return new UnreadCountsDto(channels.Sum(c => c.UnreadCount), channels.Sum(c => c.UnreadConversations), channels);
+    }
+
+    // ------------------------------------------------------------------ queries
+
+    private async Task<Conversation> RequireVisibleAsync(string companyId, string conversationId, CancellationToken cancellationToken) =>
+        await db.Conversations.SingleOrDefaultAsync(c => c.Id == conversationId && c.CompanyId == companyId, cancellationToken)
+        ?? throw new NotFoundException("Conversation not found");
+
+    // Messages this user may see: not "deleted for me", and the conversation itself is visible to them.
+    // (Messages deleted for EVERYONE stay in the result as placeholders.)
+    private IQueryable<Communication> VisibleMessages(string companyId, string userId) =>
+        db.Communications.Where(m => m.CompanyId == companyId
+            && !db.MessageHiddenForUsers.Any(h => h.CommunicationId == m.Id && h.UserId == userId)
+            && db.Conversations.Any(c => c.Id == m.ConversationId));
+
+    // Unread = inbound, not deleted, not hidden, in a conversation the user can see, that sorts after the
+    // user's LastReadMessageId by (Timestamp, Id). No read state (or no marker) = everything is unread.
+    private IQueryable<Communication> UnreadMessages(string companyId, string userId) =>
+        VisibleMessages(companyId, userId).Where(m => m.Direction == CommunicationDirection.Inbound && m.DeletedAt == null
+            && (!db.ConversationReadStates.Any(r => r.ConversationId == m.ConversationId && r.UserId == userId && r.LastReadMessageId != null)
+                || db.ConversationReadStates.Any(r => r.ConversationId == m.ConversationId && r.UserId == userId && r.LastReadMessageId != null
+                    && db.Communications.Any(lm => lm.Id == r.LastReadMessageId
+                        && (m.Timestamp > lm.Timestamp || (m.Timestamp == lm.Timestamp && m.Id.CompareTo(lm.Id) > 0))))));
+
+    // ------------------------------------------------------------------ mapping
+
+    private async Task<List<ConversationDto>> BuildDtosAsync(string companyId, string userId, List<Conversation> rows, CancellationToken cancellationToken)
+    {
+        if (rows.Count == 0)
+        {
+            return [];
+        }
+
+        var ids = rows.Select(c => c.Id).ToList();
+        var lastIds = rows.Where(c => c.LastMessageId != null).Select(c => c.LastMessageId!).ToList();
+
+        var unread = (await UnreadMessages(companyId, userId).Where(m => ids.Contains(m.ConversationId!))
+                .GroupBy(m => m.ConversationId).Select(g => new { Id = g.Key, Count = g.Count() }).ToListAsync(cancellationToken))
+            .ToDictionary(x => x.Id!, x => x.Count);
+
+        var lastInbound = (await db.Communications
+                .Where(m => m.CompanyId == companyId && ids.Contains(m.ConversationId!) && m.Direction == CommunicationDirection.Inbound && m.DeletedAt == null)
+                .GroupBy(m => m.ConversationId).Select(g => new { Id = g.Key, At = g.Max(m => m.Timestamp) }).ToListAsync(cancellationToken))
+            .ToDictionary(x => x.Id!, x => x.At);
+
+        var lastMessages = (await db.Communications.Where(m => m.CompanyId == companyId && lastIds.Contains(m.Id))
+                .Select(m => new { m.Id, m.Direction, m.Status, m.DeletedAt }).ToListAsync(cancellationToken))
+            .ToDictionary(x => x.Id);
+
+        return rows.Select(c =>
+        {
+            lastMessages.TryGetValue(c.LastMessageId ?? string.Empty, out var last);
+            var hasInbound = lastInbound.TryGetValue(c.Id, out var inboundAt);
+            DateTime? windowExpires = c.Channel == CommunicationChannel.Whatsapp && hasInbound ? inboundAt + WhatsAppWindow : null;
+            return new ConversationDto(
+                c.Id, c.Channel.ToString(), c.ChannelAccountId, c.ContactId, c.ContactId is not null,
+                DisplayName(c, c.Contact), c.ExternalUsername, AvatarUrl(c), c.IsVerified,
+                last?.DeletedAt is not null ? null : c.LastMessagePreview, c.LastMessageAt,
+                last?.Direction.ToString(), last?.Status.ToString(),
+                hasInbound ? inboundAt : null,
+                unread.GetValueOrDefault(c.Id), c.IsArchived, c.AssignedUserId, c.AssignedUser?.Name,
+                windowExpires, c.CreatedAt);
+        }).ToList();
+    }
+
+    public static string DisplayName(Conversation c, Contact? contact)
+    {
+        if (contact is not null)
+        {
+            var name = $"{contact.FirstName} {contact.LastName}".Trim();
+            if (name.Length > 0)
+            {
+                return name;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(c.ExternalDisplayName))
+        {
+            return c.ExternalDisplayName;
+        }
+
+        if (!string.IsNullOrWhiteSpace(c.ExternalUsername))
+        {
+            return "@" + c.ExternalUsername;
+        }
+
+        return c.ExternalThreadId;
+    }
+
+    private string? AvatarUrl(Conversation c) => string.IsNullOrEmpty(c.AvatarStorageKey) ? null : storage.GetPresignedDownloadUrl(c.AvatarStorageKey);
+
+    private async Task<List<MessageDto>> MapMessagesAsync(string companyId, string userId, List<Communication> rows, string customerName, CancellationToken cancellationToken)
+    {
+        var replyIds = rows.Where(m => m.ReplyToCommunicationId != null).Select(m => m.ReplyToCommunicationId!).Distinct().ToList();
+        var replies = replyIds.Count == 0
+            ? new Dictionary<string, Communication>()
+            : (await db.Communications.Include(m => m.Attachments).Include(m => m.SenderUser)
+                .Where(m => m.CompanyId == companyId && replyIds.Contains(m.Id)).ToListAsync(cancellationToken)).ToDictionary(m => m.Id);
+
+        return rows.Select(m => MapMessage(m, userId, customerName, replies, storage)).ToList();
+    }
+
+    public static MessageDto MapMessage(Communication m, string userId, string customerName, IReadOnlyDictionary<string, Communication> replies, IFileStorageService storage)
+    {
+        var deleted = m.DeletedAt is not null;
+        string? SenderOf(Communication x) => x.Direction == CommunicationDirection.Outbound ? x.SenderUser?.Name : customerName;
+
+        ReplyPreviewDto? reply = null;
+        if (m.ReplyToCommunicationId is not null && replies.TryGetValue(m.ReplyToCommunicationId, out var original))
+        {
+            var originalDeleted = original.DeletedAt is not null;
+            reply = new ReplyPreviewDto(
+                original.Id, SenderOf(original), original.Direction.ToString(),
+                originalDeleted ? string.Empty : InboundMessagePreview.Truncate(original.Content),
+                originalDeleted, !originalDeleted && original.Attachments.Count > 0);
+        }
+
+        var reactions = deleted
+            ? new List<MessageReactionDto>()
+            : m.Reactions.GroupBy(r => r.Emoji).OrderBy(g => g.Min(r => r.CreatedAt)).Select(g => new MessageReactionDto(
+                g.Key, g.Count(), g.Any(r => r.UserId == userId), g.Where(r => r.UserId != null).Select(r => r.UserId!).ToList())).ToList();
+
+        var attachments = deleted
+            ? new List<MessageAttachmentDto>()
+            : m.Attachments.OrderBy(a => a.CreatedAt).Select(a => new MessageAttachmentDto(
+                a.Id, a.Type.ToString(), a.MimeType, a.SizeBytes, a.FileName, a.DurationSec, a.Waveform, a.Width, a.Height,
+                storage.GetPresignedDownloadUrl(a.StorageKey))).ToList();
+
+        return new MessageDto(
+            m.Id, m.ConversationId ?? string.Empty, m.ContactId, m.Channel.ToString(), m.Direction.ToString(),
+            deleted ? string.Empty : m.Content, m.Status.ToString(), m.ErrorCode, m.Timestamp,
+            m.SenderUserId, SenderOf(m), m.SenderExternalId, reply, m.ForwardedFromCommunicationId,
+            reactions, attachments, m.EditedAt is not null && !deleted, m.EditedAt, deleted, m.DeletedAt,
+            m.IsPinned && !deleted, m.PinnedAt, m.DeliveredAt, m.ReadAt);
+    }
+
+    // ------------------------------------------------------------------ cursor
+
+    // Opaque cursor = (sort key ticks, id) of the last conversation on the page.
+    private static string EncodeCursor(Conversation c)
+    {
+        var key = c.LastMessageAt ?? c.CreatedAt;
+        return Convert.ToBase64String(Encoding.UTF8.GetBytes($"{key.Ticks.ToString(CultureInfo.InvariantCulture)}|{c.Id}"))
+            .Replace('+', '-').Replace('/', '_').TrimEnd('=');
+    }
+
+    private static bool TryDecodeCursor(string? cursor, out DateTime at, out string id)
+    {
+        at = default;
+        id = string.Empty;
+        if (string.IsNullOrWhiteSpace(cursor))
+        {
+            return false;
+        }
+
+        try
+        {
+            var padded = cursor.Replace('-', '+').Replace('_', '/');
+            padded = padded.PadRight(padded.Length + (4 - padded.Length % 4) % 4, '=');
+            var parts = Encoding.UTF8.GetString(Convert.FromBase64String(padded)).Split('|', 2);
+            if (parts.Length != 2 || !long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var ticks))
+            {
+                throw new BadRequestException("Invalid cursor");
+            }
+
+            at = new DateTime(ticks, DateTimeKind.Utc);
+            id = parts[1];
+            return true;
+        }
+        catch (FormatException)
+        {
+            throw new BadRequestException("Invalid cursor");
+        }
+    }
+}
