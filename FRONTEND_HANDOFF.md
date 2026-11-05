@@ -6,7 +6,7 @@ that introduced them; **nothing in an earlier section is removed when a later pa
 endpoints keep working).
 
 > **Deploy order:** the new endpoints need these EF migrations applied to the database first:
-> `InstagramUniqueActiveOnly`, `TelegramChatLinkPerBot`, `MakeConversationIdRequired`, `AddContactProfileFields`, `AddMessageActions`
+> `InstagramUniqueActiveOnly`, `TelegramChatLinkPerBot`, `MakeConversationIdRequired`, `AddContactProfileFields`, `AddMessageActions`, `AddPendingAttachments`
 > (plus whatever later parts add - see the section "Migrations" at the bottom).
 
 ---
@@ -143,6 +143,7 @@ is still emitted for every stored message. Richer events arrive with Part H.
 | `MakeConversationIdRequired` | every message has a conversation (aborts if any NULL) |
 | `AddContactProfileFields` | profile columns on conversations, `contacts.nameSource` + conservative backfill |
 | `AddMessageActions` | `communications.buttonsJson`, `conversations.isBlocked*`, `message_reports` table |
+| `AddPendingAttachments` | `pending_attachments` table, `message_attachments.linkUrl/linkTitle` |
 
 ## 6. Part D - message actions
 
@@ -222,4 +223,48 @@ Payloads are user-neutral (`reactedByMe` is always `false` - derive it from `use
 | `message_not_delivered` | 422 | the message never reached the provider |
 | `only_customer_messages_can_be_reported` | 422 | |
 | `nothing_to_reply_to` | 422 | AI suggest-reply with no customer message |
-| `attachments_not_available` | 422 | until Part E ships |
+| `attachment_too_large` / `attachment_type_not_allowed` / `too_many_attachments` / `attachment_expired` / `upload_not_found` / `caption_too_long` | 422 | see section 7 |
+| `voice_transcoder_unavailable` | 422 | WhatsApp voice notes need OGG/Opus; the server could not convert (ffmpeg missing) |
+| `sticker_not_available` | 422 | built-in sticker files are still being seeded (first minute after start) |
+
+## 7. Part E - attachments, voice, stickers
+
+### Upload flow (same two-step shape as files)
+1. `POST /files/presign` with `purpose: "message-attachment"`:
+   `{ filename, mimeType, purpose: "message-attachment", conversationId, sizeBytes?, kind? }` -> `{ uploadUrl, s3Key }`.
+   `kind` = `"voice"` (a recorded voice note), `"sticker"` or `"file"` (force "send as file"); otherwise the type is guessed from the MIME type.
+   The channel's limits are checked **before** you upload (pass `sizeBytes`).
+2. `PUT` the bytes to `uploadUrl` (`Content-Type` = the mimeType you presigned with).
+3. `POST /files` with `purpose: "message-attachment"`:
+   `{ s3Key, filename, mimeType, sizeBytes, purpose, conversationId, kind?, durationSec?, width?, height?, waveform? }`
+   -> `PendingAttachmentDto { id, type, fileName, mimeType, sizeBytes, durationSec, waveform, width, height, url, expiresAt }`.
+   The server re-checks the real stored size. For voice notes it fills `durationSec` and `waveform` (base64, 64 bars 0-255) itself when
+   ffmpeg is installed - otherwise send them yourself (you have them from the recorder).
+4. Send: `POST /conversations/{id}/messages { text?, attachmentIds: [id] }`. **One attachment per message** (`too_many_attachments`);
+   send several files as several messages. Prepared files expire after 24 h (`attachment_expired`).
+   - text + attachment = caption (Telegram/WhatsApp, max 1024 chars, `caption_too_long`). For stickers/audio/voice and on Instagram the text
+     is sent as a separate message right before the file.
+   - Email and SMS cannot carry attachments (`422 channel_feature_not_supported`).
+
+Limits (also in `docs/CHANNEL_CAPABILITIES.md`): Telegram image 10 MB, other 50 MB; WhatsApp image 5 MB, video/audio 16 MB, file 100 MB,
+sticker 500 KB; Instagram image 8 MB, others 25 MB (no stickers, no voice notes). Errors: `attachment_too_large`, `attachment_type_not_allowed`,
+`upload_not_found`, `voice_transcoder_unavailable` (WhatsApp needs OGG/Opus: browser recordings are WebM/MP4 and are converted on the server;
+this error means ffmpeg is missing there).
+
+### Voice notes
+Record in the browser (MediaRecorder), upload with `kind: "voice"` and the measured `durationSec`. The message shows up as an attachment with
+`type: "Voice"`, `durationSec`, `waveform`. Inbound voice notes arrive the same way.
+
+### Stickers
+`GET /stickers/packs` -> `[{ id, name, stickers: [{ id, pack, emoji, name, url, mimeType: "image/webp", width: 512, height: 512 }] }]`
+(built-in packs `smileys` and `business`). Send: `POST /conversations/{id}/messages { stickerId: "heart" }` (or `"business/heart"`).
+Instagram has no stickers (422). Customer stickers (Telegram `.webp`, animated `.tgs` -> `mimeType: "application/x-tgsticker"`,
+video `.webm`) are stored as attachments of `type: "Sticker"`; render `.tgs` with a Lottie player.
+
+### Inbound media
+Photos, videos, files, voice notes, audio and stickers from Telegram, WhatsApp and Instagram are copied into our storage and appear in
+`MessageDto.attachments` (`url` is a signed, expiring link). Changes in the DTO:
+- `attachments[].url` can be **null**: the provider file could not be fetched (e.g. Telegram files over 20 MB) - show a "file unavailable" placeholder.
+- `attachments[].type` can be `"Link"` (Instagram shared posts / reels / story mentions): `url` is the target link, `fileName` is its title - render a link card.
+- A message with only a file has `content: ""`; the conversation preview reads `[Photo]`, `[Video]`, `[Voice message]`, `[Sticker]`, `[File] name`, `[Link]`.
+- Forwarding a media message re-sends its file to the target channel (subject to that channel's limits - per-target failures are reported).

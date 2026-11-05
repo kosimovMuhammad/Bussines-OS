@@ -1,4 +1,5 @@
 using BusinessOS.Application.Abstraction;
+using BusinessOS.Application.Services;
 using BusinessOS.Application.Configurations;
 using BusinessOS.Infrastructure.Auth;
 using BusinessOS.Infrastructure.BackgroundJobs;
@@ -80,6 +81,7 @@ public static class DependencyInjection
         services.AddHttpClient();
         services.AddSingleton<IRemoteImageDownloader, RemoteImageDownloader>();
         services.AddSingleton<IAudioTranscoder, FfmpegAudioTranscoder>();
+        services.AddSingleton<IStickerImageFactory, BusinessOS.Infrastructure.Stickers.StickerArtist>();
         services.Configure<WhatsAppPlatformOptions>(options =>
         {
             options.PhoneNumberId = configuration["WHATSAPP_PHONE_NUMBER_ID"] ?? string.Empty;
@@ -106,6 +108,7 @@ public static class DependencyInjection
         services.AddHostedService<WorkflowSchedulerHostedService>();
         services.AddHostedService<InstagramTokenRefreshHostedService>();
         services.AddHostedService<ProfileRefreshHostedService>();
+        services.AddHostedService<StickerSeedHostedService>();
         services.AddHostedService<WhatsAppTokenRefreshHostedService>();
         services.AddHostedService<SubscriptionInvoicingHostedService>();
         services.AddHostedService<TaskDueNotificationHostedService>();

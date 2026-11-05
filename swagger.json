@@ -7215,6 +7215,18 @@
         }
       }
     },
+    "/stickers/packs": {
+      "get": {
+        "tags": [
+          "Stickers"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
     "/subscription": {
       "get": {
         "tags": [
@@ -10231,6 +10243,37 @@
           "invoiceId": {
             "type": "string",
             "nullable": true
+          },
+          "purpose": {
+            "type": "string",
+            "nullable": true
+          },
+          "conversationId": {
+            "type": "string",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string",
+            "nullable": true
+          },
+          "durationSec": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "waveform": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -11340,6 +11383,23 @@
           "invoiceId": {
             "type": "string",
             "nullable": true
+          },
+          "purpose": {
+            "type": "string",
+            "nullable": true
+          },
+          "conversationId": {
+            "type": "string",
+            "nullable": true
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "kind": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -11572,6 +11632,10 @@
           },
           "whatsAppTemplate": {
             "$ref": "#/components/schemas/WhatsAppTemplateRef"
+          },
+          "stickerId": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false

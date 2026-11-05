@@ -129,7 +129,8 @@ public record SendMessageRequest(
     string? TemplateId = null,
     string? Subject = null,
     IReadOnlyList<IReadOnlyList<MessageButtonDto>>? Buttons = null,
-    WhatsAppTemplateRef? WhatsAppTemplate = null);
+    WhatsAppTemplateRef? WhatsAppTemplate = null,
+    string? StickerId = null);   // a built-in sticker (GET /stickers/packs)
 
 public record WhatsAppTemplateRef(string Name, string LanguageCode);
 
@@ -171,7 +172,7 @@ public class SendMessageRequestValidator : AbstractValidator<SendMessageRequest>
 {
     public SendMessageRequestValidator()
     {
-        RuleFor(x => x).Must(x => !string.IsNullOrWhiteSpace(x.Text) || !string.IsNullOrWhiteSpace(x.TemplateId) || x.AttachmentIds is { Count: > 0 } || x.WhatsAppTemplate is not null)
+        RuleFor(x => x).Must(x => !string.IsNullOrWhiteSpace(x.Text) || !string.IsNullOrWhiteSpace(x.TemplateId) || x.AttachmentIds is { Count: > 0 } || x.WhatsAppTemplate is not null || !string.IsNullOrWhiteSpace(x.StickerId))
             .WithMessage("Message is empty");
         RuleFor(x => x.Text).MaximumLength(10000);
     }

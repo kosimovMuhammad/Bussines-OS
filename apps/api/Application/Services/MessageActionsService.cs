@@ -81,6 +81,19 @@ public class MessageActionsService(
             CompanyId = actor.CompanyId, Type = p.Type, StorageKey = p.StorageKey, MimeType = p.MimeType, SizeBytes = p.SizeBytes,
             FileName = p.FileName, DurationSec = p.DurationSec, Waveform = p.Waveform, Width = p.Width, Height = p.Height,
         }).ToList();
+        if (!string.IsNullOrWhiteSpace(request.StickerId))
+        {
+            var sticker = StickerCatalog.Find(request.StickerId) ?? throw new NotFoundException("Sticker not found");
+            var size = await storage.GetSizeAsync(sticker.StorageKey, cancellationToken)
+                ?? throw new CodedAppException("sticker_not_available", "The sticker is not available yet, try again in a minute.", 422);
+            ChannelMediaRules.EnsureAllowed(conversation.Channel, MessageAttachmentType.Sticker, "image/webp", size);
+            outgoing.Add(new MessageAttachment
+            {
+                CompanyId = actor.CompanyId, Type = MessageAttachmentType.Sticker, StorageKey = sticker.StorageKey, MimeType = "image/webp",
+                SizeBytes = size, FileName = sticker.Id + ".webp", Width = StickerCatalog.Size, Height = StickerCatalog.Size,
+            });
+        }
+
         if (forwardedAttachment is not null && forwardedAttachment.Type != MessageAttachmentType.Link)
         {
             ChannelMediaRules.EnsureAllowed(conversation.Channel, forwardedAttachment.Type, forwardedAttachment.MimeType, forwardedAttachment.SizeBytes);
