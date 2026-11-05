@@ -11,6 +11,10 @@ public class InstagramConversationLink : IContactBranchScoped
     public string? ContactId { get; set; }
     public Contact? Contact { get; set; }
 
+    // The Conversation for this thread (set by the backfill and by inbound/outbound write paths).
+    public string? ConversationId { get; set; }
+    public Conversation? Conversation { get; set; }
+
     // Instagram-Scoped ID - identifies a user within this app+Instagram Business account
     // pair. Not a username or phone number, and Instagram does not expose either of those
     // for messaging contacts, so this is the only stable identifier we get.

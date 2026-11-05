@@ -718,13 +718,73 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("content");
 
+                    b.Property<string>("ConversationId")
+                        .HasColumnType("text")
+                        .HasColumnName("conversationId");
+
+                    b.Property<DateTime?>("DeletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deletedAt");
+
+                    b.Property<string>("DeletedByUserId")
+                        .HasColumnType("text")
+                        .HasColumnName("deletedByUserId");
+
+                    b.Property<int?>("DeletedScope")
+                        .HasColumnType("integer")
+                        .HasColumnName("deletedScope");
+
+                    b.Property<DateTime?>("DeliveredAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("deliveredAt");
+
                     b.Property<int>("Direction")
                         .HasColumnType("integer")
                         .HasColumnName("direction");
 
+                    b.Property<DateTime?>("EditedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("editedAt");
+
+                    b.Property<string>("ErrorCode")
+                        .HasColumnType("text")
+                        .HasColumnName("errorCode");
+
+                    b.Property<string>("ForwardedFromCommunicationId")
+                        .HasColumnType("text")
+                        .HasColumnName("forwardedFromCommunicationId");
+
+                    b.Property<bool>("IsPinned")
+                        .HasColumnType("boolean")
+                        .HasColumnName("isPinned");
+
+                    b.Property<DateTime?>("PinnedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pinnedAt");
+
+                    b.Property<string>("PinnedByUserId")
+                        .HasColumnType("text")
+                        .HasColumnName("pinnedByUserId");
+
                     b.Property<string>("ProviderMessageId")
                         .HasColumnType("text")
                         .HasColumnName("providerMessageId");
+
+                    b.Property<DateTime?>("ReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("readAt");
+
+                    b.Property<string>("ReplyToCommunicationId")
+                        .HasColumnType("text")
+                        .HasColumnName("replyToCommunicationId");
+
+                    b.Property<string>("SenderExternalId")
+                        .HasColumnType("text")
+                        .HasColumnName("senderExternalId");
+
+                    b.Property<string>("SenderUserId")
+                        .HasColumnType("text")
+                        .HasColumnName("senderUserId");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer")
@@ -740,12 +800,69 @@ namespace BusinessOS.Infrastructure.Migrations
 
                     b.HasIndex("ContactId");
 
-                    b.HasIndex("ProviderMessageId")
-                        .IsUnique();
+                    b.HasIndex("DeletedByUserId");
+
+                    b.HasIndex("ForwardedFromCommunicationId");
+
+                    b.HasIndex("PinnedByUserId");
+
+                    b.HasIndex("ProviderMessageId");
+
+                    b.HasIndex("ReplyToCommunicationId");
+
+                    b.HasIndex("SenderUserId");
 
                     b.HasIndex("CompanyId", "ContactId");
 
+                    b.HasIndex("ConversationId", "Timestamp", "Id")
+                        .IsDescending(false, true, true);
+
+                    b.HasIndex("CompanyId", "Channel", "ConversationId", "ProviderMessageId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_communications_provider_message_unique")
+                        .HasFilter("\"providerMessageId\" IS NOT NULL");
+
                     b.ToTable("communications", (string)null);
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.CommunicationEdit", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CommunicationId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("communicationId");
+
+                    b.Property<string>("CompanyId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("companyId");
+
+                    b.Property<DateTime>("EditedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("editedAt");
+
+                    b.Property<string>("EditedByUserId")
+                        .HasColumnType("text")
+                        .HasColumnName("editedByUserId");
+
+                    b.Property<string>("PreviousContent")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("previousContent");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CommunicationId");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("EditedByUserId");
+
+                    b.ToTable("communication_edits", (string)null);
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.Company", b =>
@@ -1024,6 +1141,106 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.HasIndex("TemplateId");
 
                     b.ToTable("contracts", (string)null);
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.Conversation", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AssignedUserId")
+                        .HasColumnType("text")
+                        .HasColumnName("assignedUserId");
+
+                    b.Property<int>("Channel")
+                        .HasColumnType("integer")
+                        .HasColumnName("channel");
+
+                    b.Property<string>("ChannelAccountId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("channelAccountId");
+
+                    b.Property<string>("CompanyId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("companyId");
+
+                    b.Property<string>("ContactId")
+                        .HasColumnType("text")
+                        .HasColumnName("contactId");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("createdAt");
+
+                    b.Property<string>("ExternalThreadId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("externalThreadId");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean")
+                        .HasColumnName("isArchived");
+
+                    b.Property<DateTime?>("LastMessageAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("lastMessageAt");
+
+                    b.Property<string>("LastMessageId")
+                        .HasColumnType("text")
+                        .HasColumnName("lastMessageId");
+
+                    b.Property<string>("LastMessagePreview")
+                        .HasColumnType("text")
+                        .HasColumnName("lastMessagePreview");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AssignedUserId");
+
+                    b.HasIndex("ContactId");
+
+                    b.HasIndex("CompanyId", "LastMessageAt")
+                        .IsDescending(false, true);
+
+                    b.HasIndex("CompanyId", "Channel", "ChannelAccountId", "ExternalThreadId")
+                        .IsUnique();
+
+                    b.ToTable("conversations", (string)null);
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.ConversationReadState", b =>
+                {
+                    b.Property<string>("ConversationId")
+                        .HasColumnType("text")
+                        .HasColumnName("conversationId");
+
+                    b.Property<string>("UserId")
+                        .HasColumnType("text")
+                        .HasColumnName("userId");
+
+                    b.Property<string>("CompanyId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("companyId");
+
+                    b.Property<DateTime>("LastReadAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("lastReadAt");
+
+                    b.Property<string>("LastReadMessageId")
+                        .HasColumnType("text")
+                        .HasColumnName("lastReadMessageId");
+
+                    b.HasKey("ConversationId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("CompanyId", "UserId");
+
+                    b.ToTable("conversation_read_states", (string)null);
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.Deal", b =>
@@ -1425,6 +1642,10 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("contactId");
 
+                    b.Property<string>("ConversationId")
+                        .HasColumnType("text")
+                        .HasColumnName("conversationId");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("createdAt");
@@ -1453,6 +1674,8 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ContactId");
+
+                    b.HasIndex("ConversationId");
 
                     b.HasIndex("CompanyId", "InstagramScopedId")
                         .IsUnique();
@@ -1787,6 +2010,160 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.HasIndex("StartAt");
 
                     b.ToTable("meetings", (string)null);
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.MessageAttachment", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CommunicationId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("communicationId");
+
+                    b.Property<string>("CompanyId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("companyId");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("createdAt");
+
+                    b.Property<int?>("DurationSec")
+                        .HasColumnType("integer")
+                        .HasColumnName("durationSec");
+
+                    b.Property<string>("FileName")
+                        .HasColumnType("text")
+                        .HasColumnName("fileName");
+
+                    b.Property<int?>("Height")
+                        .HasColumnType("integer")
+                        .HasColumnName("height");
+
+                    b.Property<string>("MimeType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("mimeType");
+
+                    b.Property<string>("ProviderFileId")
+                        .HasColumnType("text")
+                        .HasColumnName("providerFileId");
+
+                    b.Property<long>("SizeBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("sizeBytes");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("storageKey");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer")
+                        .HasColumnName("type");
+
+                    b.Property<string>("Waveform")
+                        .HasColumnType("text")
+                        .HasColumnName("waveform");
+
+                    b.Property<int?>("Width")
+                        .HasColumnType("integer")
+                        .HasColumnName("width");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CommunicationId");
+
+                    b.HasIndex("CompanyId");
+
+                    b.ToTable("message_attachments", (string)null);
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.MessageHiddenForUser", b =>
+                {
+                    b.Property<string>("CommunicationId")
+                        .HasColumnType("text")
+                        .HasColumnName("communicationId");
+
+                    b.Property<string>("UserId")
+                        .HasColumnType("text")
+                        .HasColumnName("userId");
+
+                    b.Property<string>("CompanyId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("companyId");
+
+                    b.Property<DateTime>("HiddenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("hiddenAt");
+
+                    b.HasKey("CommunicationId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("CompanyId", "UserId");
+
+                    b.ToTable("message_hidden_for_users", (string)null);
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.MessageReaction", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CommunicationId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("communicationId");
+
+                    b.Property<string>("CompanyId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("companyId");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("createdAt");
+
+                    b.Property<string>("Emoji")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("emoji");
+
+                    b.Property<string>("ExternalSenderId")
+                        .HasColumnType("text")
+                        .HasColumnName("externalSenderId");
+
+                    b.Property<string>("UserId")
+                        .HasColumnType("text")
+                        .HasColumnName("userId");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("UserId");
+
+                    b.HasIndex("CommunicationId", "ExternalSenderId", "Emoji")
+                        .IsUnique()
+                        .HasDatabaseName("IX_message_reactions_external_unique")
+                        .HasFilter("\"externalSenderId\" IS NOT NULL");
+
+                    b.HasIndex("CommunicationId", "UserId", "Emoji")
+                        .IsUnique()
+                        .HasDatabaseName("IX_message_reactions_user_unique")
+                        .HasFilter("\"userId\" IS NOT NULL");
+
+                    b.ToTable("message_reactions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_message_reactions_one_reactor", "(\"userId\" IS NOT NULL) <> (\"externalSenderId\" IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.Notification", b =>
@@ -2905,6 +3282,10 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("contactId");
 
+                    b.Property<string>("ConversationId")
+                        .HasColumnType("text")
+                        .HasColumnName("conversationId");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("createdAt");
@@ -2944,6 +3325,8 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("ContactId");
+
+                    b.HasIndex("ConversationId");
 
                     b.HasIndex("CompanyId", "ChatId")
                         .IsUnique();
@@ -3953,9 +4336,59 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasForeignKey("ContactId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("BusinessOS.Domain.Entities.Conversation", "Conversation")
+                        .WithMany("Messages")
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.HasOne("BusinessOS.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("DeletedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("BusinessOS.Domain.Entities.Communication", null)
+                        .WithMany()
+                        .HasForeignKey("ForwardedFromCommunicationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("BusinessOS.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("PinnedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("BusinessOS.Domain.Entities.Communication", null)
+                        .WithMany()
+                        .HasForeignKey("ReplyToCommunicationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("BusinessOS.Domain.Entities.User", "SenderUser")
+                        .WithMany()
+                        .HasForeignKey("SenderUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Company");
 
                     b.Navigation("Contact");
+
+                    b.Navigation("Conversation");
+
+                    b.Navigation("SenderUser");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.CommunicationEdit", b =>
+                {
+                    b.HasOne("BusinessOS.Domain.Entities.Communication", "Communication")
+                        .WithMany()
+                        .HasForeignKey("CommunicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BusinessOS.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("EditedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Communication");
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.CompanySettings", b =>
@@ -4031,6 +4464,50 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.Navigation("SignedByUser");
 
                     b.Navigation("Template");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.Conversation", b =>
+                {
+                    b.HasOne("BusinessOS.Domain.Entities.User", "AssignedUser")
+                        .WithMany()
+                        .HasForeignKey("AssignedUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("BusinessOS.Domain.Entities.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BusinessOS.Domain.Entities.Contact", "Contact")
+                        .WithMany()
+                        .HasForeignKey("ContactId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("AssignedUser");
+
+                    b.Navigation("Company");
+
+                    b.Navigation("Contact");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.ConversationReadState", b =>
+                {
+                    b.HasOne("BusinessOS.Domain.Entities.Conversation", "Conversation")
+                        .WithMany()
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BusinessOS.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Conversation");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.Deal", b =>
@@ -4208,9 +4685,16 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasForeignKey("ContactId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("BusinessOS.Domain.Entities.Conversation", "Conversation")
+                        .WithMany()
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Company");
 
                     b.Navigation("Contact");
+
+                    b.Navigation("Conversation");
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.Inventory", b =>
@@ -4339,6 +4823,50 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.Navigation("Deal");
 
                     b.Navigation("Organizer");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.MessageAttachment", b =>
+                {
+                    b.HasOne("BusinessOS.Domain.Entities.Communication", "Communication")
+                        .WithMany("Attachments")
+                        .HasForeignKey("CommunicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Communication");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.MessageHiddenForUser", b =>
+                {
+                    b.HasOne("BusinessOS.Domain.Entities.Communication", "Communication")
+                        .WithMany()
+                        .HasForeignKey("CommunicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BusinessOS.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Communication");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.MessageReaction", b =>
+                {
+                    b.HasOne("BusinessOS.Domain.Entities.Communication", "Communication")
+                        .WithMany("Reactions")
+                        .HasForeignKey("CommunicationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BusinessOS.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("Communication");
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.Notification", b =>
@@ -4733,9 +5261,16 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasForeignKey("ContactId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("BusinessOS.Domain.Entities.Conversation", "Conversation")
+                        .WithMany()
+                        .HasForeignKey("ConversationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("Company");
 
                     b.Navigation("Contact");
+
+                    b.Navigation("Conversation");
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.Template", b =>
@@ -5022,6 +5557,10 @@ namespace BusinessOS.Infrastructure.Migrations
             modelBuilder.Entity("BusinessOS.Domain.Entities.Communication", b =>
                 {
                     b.Navigation("AiSummary");
+
+                    b.Navigation("Attachments");
+
+                    b.Navigation("Reactions");
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.Company", b =>
@@ -5090,6 +5629,11 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.Navigation("Meetings");
 
                     b.Navigation("Tasks");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.Conversation", b =>
+                {
+                    b.Navigation("Messages");
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.Deal", b =>

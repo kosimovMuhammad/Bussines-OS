@@ -10,6 +10,10 @@ public class TelegramChatLink : IContactBranchScoped
     public Company Company { get; set; } = null!;
     public string? ContactId { get; set; }
     public Contact? Contact { get; set; }
+    // The Conversation for this chat (set by the backfill and by inbound/outbound write paths).
+    // TODO: make this link unique per (CompanyId, TelegramAccountId, ChatId) - today it ignores which bot received the chat.
+    public string? ConversationId { get; set; }
+    public Conversation? Conversation { get; set; }
     public long ChatId { get; set; }
     public long TelegramUserId { get; set; }
     public string? TelegramUsername { get; set; }

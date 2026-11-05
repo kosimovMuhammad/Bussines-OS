@@ -1,5 +1,6 @@
 namespace BusinessOS.Domain.Enums;
 
+// Stored as int - append only, never renumber.
 public enum CommunicationChannel
 {
     Whatsapp,
@@ -8,4 +9,5 @@ public enum CommunicationChannel
     PhoneCall,
     Telegram,
     Instagram,
+    Sms,
 }

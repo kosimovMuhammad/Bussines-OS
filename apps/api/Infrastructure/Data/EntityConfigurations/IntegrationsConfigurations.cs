@@ -77,8 +77,14 @@ public class TelegramChatLinkConfiguration : IEntityTypeConfiguration<TelegramCh
             .HasForeignKey(t => t.ContactId)
             .OnDelete(DeleteBehavior.SetNull);
 
+        builder.HasOne(t => t.Conversation)
+            .WithMany()
+            .HasForeignKey(t => t.ConversationId)
+            .OnDelete(DeleteBehavior.SetNull);
+
         builder.HasIndex(t => new { t.CompanyId, t.ChatId }).IsUnique();
         builder.HasIndex(t => t.ContactId);
+        builder.HasIndex(t => t.ConversationId);
     }
 }
 
@@ -121,8 +127,14 @@ public class InstagramConversationLinkConfiguration : IEntityTypeConfiguration<I
             .HasForeignKey(i => i.ContactId)
             .OnDelete(DeleteBehavior.SetNull);
 
+        builder.HasOne(i => i.Conversation)
+            .WithMany()
+            .HasForeignKey(i => i.ConversationId)
+            .OnDelete(DeleteBehavior.SetNull);
+
         builder.HasIndex(i => new { i.CompanyId, i.InstagramScopedId }).IsUnique();
         builder.HasIndex(i => i.ContactId);
+        builder.HasIndex(i => i.ConversationId);
     }
 }
 

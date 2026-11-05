@@ -27,6 +27,12 @@ public interface IAppDbContext
     DbSet<TimeEntry> TimeEntries { get; }
     DbSet<Communication> Communications { get; }
     DbSet<AiSummary> AiSummaries { get; }
+    DbSet<Conversation> Conversations { get; }
+    DbSet<ConversationReadState> ConversationReadStates { get; }
+    DbSet<CommunicationEdit> CommunicationEdits { get; }
+    DbSet<MessageAttachment> MessageAttachments { get; }
+    DbSet<MessageReaction> MessageReactions { get; }
+    DbSet<MessageHiddenForUser> MessageHiddenForUsers { get; }
     DbSet<OAuthConnection> OAuthConnections { get; }
     DbSet<WhatsAppAccount> WhatsAppAccounts { get; }
     DbSet<TelegramAccount> TelegramAccounts { get; }

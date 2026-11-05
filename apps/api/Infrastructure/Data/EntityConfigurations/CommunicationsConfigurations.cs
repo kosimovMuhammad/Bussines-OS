@@ -22,9 +22,197 @@ public class CommunicationConfiguration : IEntityTypeConfiguration<Communication
 
         builder.Property(cm => cm.AttachmentsJson).HasColumnName("attachments").HasColumnType("jsonb");
 
-        builder.HasIndex(cm => cm.ProviderMessageId).IsUnique();
+        // Cascade: deleting a conversation removes its messages. Nullable only until the backfill
+        // migration has run (a later migration makes it required).
+        builder.HasOne(cm => cm.Conversation)
+            .WithMany(c => c.Messages)
+            .HasForeignKey(cm => cm.ConversationId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne(cm => cm.SenderUser)
+            .WithMany()
+            .HasForeignKey(cm => cm.SenderUserId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasOne<Communication>()
+            .WithMany()
+            .HasForeignKey(cm => cm.ReplyToCommunicationId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasOne<Communication>()
+            .WithMany()
+            .HasForeignKey(cm => cm.ForwardedFromCommunicationId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasOne<User>()
+            .WithMany()
+            .HasForeignKey(cm => cm.DeletedByUserId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasOne<User>()
+            .WithMany()
+            .HasForeignKey(cm => cm.PinnedByUserId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        // Replaces the old GLOBAL unique index on ProviderMessageId: Telegram message ids are only
+        // unique per chat, so uniqueness is scoped to (company, channel, conversation). Rows without
+        // a provider id (notes, failed sends) and legacy rows without a conversation never conflict.
+        builder.HasIndex(cm => new { cm.CompanyId, cm.Channel, cm.ConversationId, cm.ProviderMessageId })
+            .IsUnique()
+            .HasFilter("\"providerMessageId\" IS NOT NULL")
+            .HasDatabaseName("IX_communications_provider_message_unique");
+        // Plain lookup index (status/delivery webhooks find a message by provider id).
+        builder.HasIndex(cm => cm.ProviderMessageId);
+        // Chat history: newest first, keyset-paginated by (timestamp, id). Id is DESC as well so the
+        // index matches ORDER BY timestamp DESC, id DESC exactly.
+        builder.HasIndex(cm => new { cm.ConversationId, cm.Timestamp, cm.Id })
+            .IsDescending(false, true, true);
         builder.HasIndex(cm => new { cm.CompanyId, cm.ContactId });
         builder.HasIndex(cm => cm.Channel);
+    }
+}
+
+public class ConversationConfiguration : IEntityTypeConfiguration<Conversation>
+{
+    public void Configure(EntityTypeBuilder<Conversation> builder)
+    {
+        builder.ToTable("conversations");
+
+        builder.HasOne(c => c.Company)
+            .WithMany()
+            .HasForeignKey(c => c.CompanyId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // SetNull: deleting a contact must not destroy the thread; it becomes an unlinked,
+        // owner/admin-only conversation.
+        builder.HasOne(c => c.Contact)
+            .WithMany()
+            .HasForeignKey(c => c.ContactId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasOne(c => c.AssignedUser)
+            .WithMany()
+            .HasForeignKey(c => c.AssignedUserId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.Property(c => c.ChannelAccountId).IsRequired();
+        builder.Property(c => c.ExternalThreadId).IsRequired();
+
+        builder.HasIndex(c => new { c.CompanyId, c.Channel, c.ChannelAccountId, c.ExternalThreadId }).IsUnique();
+        builder.HasIndex(c => new { c.CompanyId, c.LastMessageAt }).IsDescending(false, true);
+        builder.HasIndex(c => c.ContactId);
+        builder.HasIndex(c => c.AssignedUserId);
+    }
+}
+
+public class ConversationReadStateConfiguration : IEntityTypeConfiguration<ConversationReadState>
+{
+    public void Configure(EntityTypeBuilder<ConversationReadState> builder)
+    {
+        builder.ToTable("conversation_read_states");
+        builder.HasKey(r => new { r.ConversationId, r.UserId });
+
+        builder.HasOne(r => r.Conversation)
+            .WithMany()
+            .HasForeignKey(r => r.ConversationId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne(r => r.User)
+            .WithMany()
+            .HasForeignKey(r => r.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(r => new { r.CompanyId, r.UserId });
+    }
+}
+
+public class CommunicationEditConfiguration : IEntityTypeConfiguration<CommunicationEdit>
+{
+    public void Configure(EntityTypeBuilder<CommunicationEdit> builder)
+    {
+        builder.ToTable("communication_edits");
+
+        builder.HasOne(e => e.Communication)
+            .WithMany()
+            .HasForeignKey(e => e.CommunicationId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne<User>()
+            .WithMany()
+            .HasForeignKey(e => e.EditedByUserId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.HasIndex(e => e.CommunicationId);
+        builder.HasIndex(e => e.CompanyId);
+    }
+}
+
+public class MessageAttachmentConfiguration : IEntityTypeConfiguration<MessageAttachment>
+{
+    public void Configure(EntityTypeBuilder<MessageAttachment> builder)
+    {
+        builder.ToTable("message_attachments");
+
+        builder.HasOne(a => a.Communication)
+            .WithMany(c => c.Attachments)
+            .HasForeignKey(a => a.CommunicationId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(a => a.CommunicationId);
+        builder.HasIndex(a => a.CompanyId);
+    }
+}
+
+public class MessageReactionConfiguration : IEntityTypeConfiguration<MessageReaction>
+{
+    public void Configure(EntityTypeBuilder<MessageReaction> builder)
+    {
+        builder.ToTable("message_reactions", t => t.HasCheckConstraint(
+            "CK_message_reactions_one_reactor",
+            "(\"userId\" IS NOT NULL) <> (\"externalSenderId\" IS NOT NULL)"));
+
+        builder.HasOne(r => r.Communication)
+            .WithMany(c => c.Reactions)
+            .HasForeignKey(r => r.CommunicationId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne<User>()
+            .WithMany()
+            .HasForeignKey(r => r.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // A plain composite unique index would treat NULLs as distinct, so one partial unique
+        // index per reactor kind.
+        builder.HasIndex(r => new { r.CommunicationId, r.UserId, r.Emoji })
+            .IsUnique()
+            .HasFilter("\"userId\" IS NOT NULL")
+            .HasDatabaseName("IX_message_reactions_user_unique");
+        builder.HasIndex(r => new { r.CommunicationId, r.ExternalSenderId, r.Emoji })
+            .IsUnique()
+            .HasFilter("\"externalSenderId\" IS NOT NULL")
+            .HasDatabaseName("IX_message_reactions_external_unique");
+        builder.HasIndex(r => r.CompanyId);
+    }
+}
+
+public class MessageHiddenForUserConfiguration : IEntityTypeConfiguration<MessageHiddenForUser>
+{
+    public void Configure(EntityTypeBuilder<MessageHiddenForUser> builder)
+    {
+        builder.ToTable("message_hidden_for_users");
+        builder.HasKey(h => new { h.CommunicationId, h.UserId });
+
+        builder.HasOne(h => h.Communication)
+            .WithMany()
+            .HasForeignKey(h => h.CommunicationId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne<User>()
+            .WithMany()
+            .HasForeignKey(h => h.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(h => new { h.CompanyId, h.UserId });
     }
 }
 

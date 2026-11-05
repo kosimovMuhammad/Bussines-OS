@@ -27,6 +27,12 @@ public class DataContext(DbContextOptions<DataContext> options, ICurrentTenantCo
     public DbSet<TimeEntry> TimeEntries => Set<TimeEntry>();
     public DbSet<Communication> Communications => Set<Communication>();
     public DbSet<AiSummary> AiSummaries => Set<AiSummary>();
+    public DbSet<Conversation> Conversations => Set<Conversation>();
+    public DbSet<ConversationReadState> ConversationReadStates => Set<ConversationReadState>();
+    public DbSet<CommunicationEdit> CommunicationEdits => Set<CommunicationEdit>();
+    public DbSet<MessageAttachment> MessageAttachments => Set<MessageAttachment>();
+    public DbSet<MessageReaction> MessageReactions => Set<MessageReaction>();
+    public DbSet<MessageHiddenForUser> MessageHiddenForUsers => Set<MessageHiddenForUser>();
     public DbSet<OAuthConnection> OAuthConnections => Set<OAuthConnection>();
     public DbSet<WhatsAppAccount> WhatsAppAccounts => Set<WhatsAppAccount>();
     public DbSet<TelegramAccount> TelegramAccounts => Set<TelegramAccount>();
@@ -110,7 +116,11 @@ public class DataContext(DbContextOptions<DataContext> options, ICurrentTenantCo
             // Order matters: IBranchScoped/IContactBranchScoped both extend ITenantScoped, and
             // EF Core only allows one HasQueryFilter per entity, so the more specific interface
             // must be checked first and must fold the tenant predicate into the same call.
-            if (typeof(IBranchScoped).IsAssignableFrom(entityType.ClrType))
+            if (entityType.ClrType == typeof(Conversation))
+            {
+                ApplyConversationFilter(modelBuilder);
+            }
+            else if (typeof(IBranchScoped).IsAssignableFrom(entityType.ClrType))
             {
                 ApplyBranchFilterMethod.MakeGenericMethod(entityType.ClrType).Invoke(this, [modelBuilder]);
             }
@@ -157,6 +167,21 @@ public class DataContext(DbContextOptions<DataContext> options, ICurrentTenantCo
                 (tenantContext.CompanyId == null || e.CompanyId == tenantContext.CompanyId) &&
                 (tenantContext.CompanyId == null || tenantContext.Role == Role.Owner ||
                  e.Contact == null || e.Contact.BranchId == null || e.Contact.BranchId == tenantContext.BranchId));
+    }
+
+    // Conversation differs from the generic contact-branch filter in one place: a conversation with
+    // NO contact (unlinked Telegram/Instagram chat) is company-level and visible only to Owner and
+    // Admin, not to every branch, until it is linked to a contact. Once linked, normal contact
+    // branch scoping applies. (Unscoped when tenantContext.CompanyId == null, as everywhere else.)
+    private void ApplyConversationFilter(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Conversation>()
+            .HasQueryFilter(e =>
+                tenantContext.CompanyId == null ||
+                (e.CompanyId == tenantContext.CompanyId &&
+                 (e.Contact == null
+                    ? tenantContext.Role == Role.Owner || tenantContext.Role == Role.Admin
+                    : tenantContext.Role == Role.Owner || e.Contact.BranchId == null || e.Contact.BranchId == tenantContext.BranchId)));
     }
 
     private static string ToCamelCase(string pascalCase) =>
