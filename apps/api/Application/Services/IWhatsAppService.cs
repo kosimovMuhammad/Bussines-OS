@@ -8,6 +8,7 @@ public interface IWhatsAppService
     Task RemoveAccountAsync(string companyId, string actorUserId, string id, CancellationToken cancellationToken = default);
     Task SendAsync(string companyId, SendWhatsAppRequest request, CancellationToken cancellationToken = default);
     Task ProcessIncomingMessageAsync(IncomingWhatsAppMessage message, CancellationToken cancellationToken = default);
+    Task ProcessIncomingReactionAsync(IncomingWhatsAppReaction reaction, CancellationToken cancellationToken = default);
 
     // Platform mode: sends from the single platform-configured WhatsApp number, not a
     // per-company account. Restricted to platform admins - see EnsurePlatformAdminAsync.

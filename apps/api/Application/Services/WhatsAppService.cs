@@ -17,7 +17,8 @@ public class WhatsAppService(
     IAuditLogService auditLog,
     INotificationService notifications,
     ILogger<WhatsAppService> logger,
-    IUniqueViolationDetector uniqueViolations) : IWhatsAppService
+    IUniqueViolationDetector uniqueViolations,
+    IChatEventPublisher? events = null) : IWhatsAppService
 {
     public async Task<IReadOnlyList<WhatsAppAccountDto>> ListAccountsAsync(string companyId, CancellationToken cancellationToken = default)
     {
@@ -210,6 +211,50 @@ public class WhatsAppService(
             var contactName = $"{contact.FirstName} {contact.LastName}".Trim();
             await notifications.NotifyAsync(account.CompanyId, contact.OwnerId, NotificationType.NewMessage,
                 "New WhatsApp message", $"{contactName}: {InboundMessagePreview.Truncate(message.Text)}", "Contact", contact.Id, cancellationToken);
+        }
+
+        if (events is not null)
+        {
+            await events.MessageAsync("MessageCreated", account.CompanyId, communication.Id, cancellationToken);
+        }
+
+        return true;
+    }
+
+    public Task ProcessIncomingReactionAsync(IncomingWhatsAppReaction reaction, CancellationToken cancellationToken = default) =>
+        InboundPersistence.RunAsync(() => ProcessIncomingReactionOnceAsync(reaction, cancellationToken), logger, "WhatsApp reaction");
+
+    // The customer reacted to / un-reacted from one of the messages in the thread: their previous reaction is replaced.
+    private async Task<bool> ProcessIncomingReactionOnceAsync(IncomingWhatsAppReaction reaction, CancellationToken cancellationToken)
+    {
+        var account = await db.WhatsAppAccounts.IgnoreQueryFilters().FirstOrDefaultAsync(a => a.PhoneNumberId == reaction.PhoneNumberId, cancellationToken);
+        if (account is null)
+        {
+            return true;
+        }
+
+        var message = await db.Communications.IgnoreQueryFilters().FirstOrDefaultAsync(
+            m => m.CompanyId == account.CompanyId && m.Channel == CommunicationChannel.Whatsapp && m.ProviderMessageId == reaction.TargetProviderMessageId, cancellationToken);
+        if (message is null)
+        {
+            return true;
+        }
+
+        var existing = await db.MessageReactions.Where(r => r.CommunicationId == message.Id && r.ExternalSenderId == reaction.From).ToListAsync(cancellationToken);
+        db.MessageReactions.RemoveRange(existing);
+        if (!string.IsNullOrEmpty(reaction.Emoji))
+        {
+            db.MessageReactions.Add(new MessageReaction { CompanyId = account.CompanyId, CommunicationId = message.Id, ExternalSenderId = reaction.From, Emoji = reaction.Emoji });
+        }
+
+        if (!await InboundPersistence.TrySaveAsync(db, uniqueViolations, cancellationToken))
+        {
+            return false;
+        }
+
+        if (events is not null)
+        {
+            await events.ReactionsAsync(account.CompanyId, message.Id, cancellationToken);
         }
 
         return true;

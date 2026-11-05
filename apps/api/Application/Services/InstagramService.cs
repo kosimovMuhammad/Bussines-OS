@@ -21,7 +21,8 @@ public class InstagramService(
     INotificationService notifications,
     ILogger<InstagramService> logger,
     IAuditLogService auditLog,
-    IUniqueViolationDetector uniqueViolations) : IInstagramService
+    IUniqueViolationDetector uniqueViolations,
+    IChatEventPublisher? events = null) : IInstagramService
 {
     public async Task<IReadOnlyList<InstagramAccountDto>> ListAccountsAsync(string companyId, CancellationToken cancellationToken = default)
     {
@@ -272,6 +273,7 @@ public class InstagramService(
             return true;
         }
 
+        pendingEvents.Clear();
         var eventCount = 0;
         var created = new List<(Communication Communication, Contact Contact)>();
         foreach (var entry in payload.Entry)
@@ -309,9 +311,94 @@ public class InstagramService(
                 await notifications.NotifyAsync(communication.CompanyId, contact.OwnerId, NotificationType.NewMessage,
                     "New Instagram message", $"{contactName}: {InboundMessagePreview.Truncate(communication.Content)}", "Contact", contact.Id, cancellationToken);
             }
+
+            if (events is not null)
+            {
+                await events.MessageAsync("MessageCreated", communication.CompanyId, communication.Id, cancellationToken);
+            }
+        }
+
+        if (events is not null)
+        {
+            foreach (var (name, companyId, messageId) in pendingEvents)
+            {
+                if (name == "ReactionChanged")
+                {
+                    await events.ReactionsAsync(companyId, messageId, cancellationToken);
+                }
+                else
+                {
+                    await events.MessageAsync(name, companyId, messageId, cancellationToken);
+                }
+            }
         }
 
         return true;
+    }
+
+    private readonly List<(string Name, string CompanyId, string MessageId)> pendingEvents = [];
+
+    // Edit / delete (unsend) / reaction by the customer on a message we already stored. Looked up by the
+    // provider's message id within this company's Instagram conversations; anything unknown is ignored.
+    private async Task ProcessMessageChangeAsync(InstagramAccount account, InstagramMessagingEvent messagingEvent, CancellationToken cancellationToken)
+    {
+        var mid = messagingEvent.MessageEdit?.Mid ?? messagingEvent.Reaction?.Mid ?? messagingEvent.Message?.Mid;
+        if (string.IsNullOrEmpty(mid))
+        {
+            return;
+        }
+
+        var message = await db.Communications.IgnoreQueryFilters().FirstOrDefaultAsync(
+            m => m.CompanyId == account.CompanyId && m.Channel == CommunicationChannel.Instagram && m.ProviderMessageId == mid, cancellationToken);
+        if (message is null)
+        {
+            logger.LogInformation("Instagram webhook: change for unknown message {Mid}; ignoring", mid);
+            return;
+        }
+
+        if (messagingEvent.MessageEdit is { } edit && edit.Text is not null)
+        {
+            if (message.Content != edit.Text && message.DeletedAt is null)
+            {
+                db.CommunicationEdits.Add(new CommunicationEdit { CompanyId = account.CompanyId, CommunicationId = message.Id, PreviousContent = message.Content });
+                message.Content = edit.Text;
+                message.EditedAt = DateTime.UtcNow;
+                var conversation = await db.Conversations.IgnoreQueryFilters().FirstOrDefaultAsync(c => c.Id == message.ConversationId && c.CompanyId == account.CompanyId, cancellationToken);
+                if (conversation?.LastMessageId == message.Id)
+                {
+                    conversation.LastMessagePreview = InboundMessagePreview.Truncate(edit.Text);
+                }
+
+                pendingEvents.Add(("MessageUpdated", account.CompanyId, message.Id));
+            }
+        }
+        else if (messagingEvent.Message?.IsDeleted == true)
+        {
+            if (message.DeletedAt is null)
+            {
+                message.DeletedAt = DateTime.UtcNow;
+                message.DeletedScope = DeletedScope.Everyone;
+                message.IsPinned = false;
+                pendingEvents.Add(("MessageDeleted", account.CompanyId, message.Id));
+            }
+        }
+        else if (messagingEvent.Reaction is { } reaction)
+        {
+            var sender = messagingEvent.Sender.Id;
+            var existing = await db.MessageReactions.Where(r => r.CommunicationId == message.Id && r.ExternalSenderId == sender).ToListAsync(cancellationToken);
+            db.MessageReactions.RemoveRange(existing);
+            if (reaction.Action == "react")
+            {
+                // emoji is the unicode character; some payloads only carry the named reaction ("love").
+                var emoji = reaction.Emoji ?? reaction.Reaction;
+                if (!string.IsNullOrEmpty(emoji))
+                {
+                    db.MessageReactions.Add(new MessageReaction { CompanyId = account.CompanyId, CommunicationId = message.Id, ExternalSenderId = sender, Emoji = emoji });
+                }
+            }
+
+            pendingEvents.Add(("ReactionChanged", account.CompanyId, message.Id));
+        }
     }
 
     public async Task<IReadOnlyList<InstagramConversationLinkDto>> ListConversationLinksAsync(string companyId, bool? onlyUnlinked, CancellationToken cancellationToken = default)
@@ -414,6 +501,13 @@ public class InstagramService(
         if (message?.IsEcho == true || senderId == account.InstagramBusinessAccountId)
         {
             logger.LogInformation("Instagram webhook: ignoring echo of our own message {Mid}", message?.Mid);
+            return null;
+        }
+
+        // Customer-side changes to a message that already exists in the CRM.
+        if (messagingEvent.MessageEdit is not null || messagingEvent.Reaction is not null || message?.IsDeleted == true)
+        {
+            await ProcessMessageChangeAsync(account, messagingEvent, cancellationToken);
             return null;
         }
 

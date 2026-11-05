@@ -19,7 +19,8 @@ public class TelegramService(
     IRealtimeNotifier notifier,
     INotificationService notifications,
     ILogger<TelegramService> logger,
-    IUniqueViolationDetector uniqueViolations) : ITelegramService
+    IUniqueViolationDetector uniqueViolations,
+    IChatEventPublisher? events = null) : ITelegramService
 {
     private const string WelcomeMessage = "Салом! Барои робита бо мо, лутфан рақами телефони худро мубодила кунед.";
     private const string ContactButtonText = "Ба мо рақами худро фиристед";
@@ -154,7 +155,7 @@ public class TelegramService(
         var account = await db.TelegramAccounts.SingleOrDefaultAsync(a => a.WebhookSecret == webhookSecret && a.IsActive, cancellationToken);
         if (account is null)
         {
-            logger.LogWarning("Telegram webhook: received update for unknown or inactive account (secret={Secret})", webhookSecret);
+            logger.LogWarning("Telegram webhook: received update for unknown or inactive account");
             return true;
         }
 
@@ -167,6 +168,21 @@ public class TelegramService(
         {
             logger.LogWarning(ex, "Telegram webhook: failed to deserialize update for company {CompanyId}", account.CompanyId);
             return true;
+        }
+
+        if (update?.EditedMessage is { } edited)
+        {
+            return await HandleEditedAsync(account, edited, cancellationToken);
+        }
+
+        if (update?.MessageReaction is { } reaction)
+        {
+            return await HandleReactionAsync(account, reaction, cancellationToken);
+        }
+
+        if (update?.CallbackQuery is { } callback)
+        {
+            return await HandleCallbackAsync(account, callback, cancellationToken);
         }
 
         var message = update?.Message;
@@ -242,6 +258,162 @@ public class TelegramService(
                 await notifications.NotifyAsync(communication.CompanyId, contact.OwnerId, NotificationType.NewMessage,
                     "New Telegram message", $"{contactName}: {InboundMessagePreview.Truncate(communication.Content)}", "Contact", contact.Id, cancellationToken);
             }
+        }
+
+        return true;
+    }
+
+    // ------------------------------------------------------------------ inbound edits / reactions / button presses
+
+    private async Task<Conversation?> FindConversationAsync(TelegramAccount account, long chatId, CancellationToken cancellationToken) =>
+        await db.Conversations.IgnoreQueryFilters().FirstOrDefaultAsync(
+            c => c.CompanyId == account.CompanyId && c.Channel == CommunicationChannel.Telegram
+                && c.ChannelAccountId == account.Id && c.ExternalThreadId == chatId.ToString(), cancellationToken);
+
+    private async Task<Communication?> FindMessageAsync(Conversation conversation, long messageId, CancellationToken cancellationToken)
+    {
+        var providerId = messageId.ToString();
+        return await db.Communications.IgnoreQueryFilters().FirstOrDefaultAsync(
+            m => m.CompanyId == conversation.CompanyId && m.ConversationId == conversation.Id && m.ProviderMessageId == providerId, cancellationToken);
+    }
+
+    // The customer edited a message they sent: keep the old text in the edit history, show the new one.
+    private async Task<bool> HandleEditedAsync(TelegramAccount account, TelegramMessage edited, CancellationToken cancellationToken)
+    {
+        var text = edited.Text ?? edited.Caption;
+        var conversation = await FindConversationAsync(account, edited.Chat.Id, cancellationToken);
+        var message = conversation is null || text is null ? null : await FindMessageAsync(conversation, edited.MessageId, cancellationToken);
+        if (conversation is null || message is null || message.DeletedAt is not null || message.Content == text)
+        {
+            return true;
+        }
+
+        db.CommunicationEdits.Add(new CommunicationEdit { CompanyId = account.CompanyId, CommunicationId = message.Id, PreviousContent = message.Content });
+        message.Content = text;
+        message.EditedAt = edited.EditDate is { } unix ? DateTimeOffset.FromUnixTimeSeconds(unix).UtcDateTime : DateTime.UtcNow;
+        if (conversation.LastMessageId == message.Id)
+        {
+            conversation.LastMessagePreview = InboundMessagePreview.Truncate(text);
+        }
+
+        if (!await InboundPersistence.TrySaveAsync(db, uniqueViolations, cancellationToken))
+        {
+            return false;
+        }
+
+        if (events is not null)
+        {
+            await events.MessageAsync("MessageUpdated", account.CompanyId, message.Id, cancellationToken);
+        }
+
+        return true;
+    }
+
+    // The customer's reactions on a message replace their previous ones (Telegram sends the full new list).
+    private async Task<bool> HandleReactionAsync(TelegramAccount account, TelegramMessageReaction reaction, CancellationToken cancellationToken)
+    {
+        if (reaction.User is null)
+        {
+            return true; // reaction on behalf of a channel/anonymous admin - nothing to attribute
+        }
+
+        var conversation = await FindConversationAsync(account, reaction.Chat.Id, cancellationToken);
+        var message = conversation is null ? null : await FindMessageAsync(conversation, reaction.MessageId, cancellationToken);
+        if (message is null)
+        {
+            return true;
+        }
+
+        var sender = reaction.User.Id.ToString();
+        var emojis = (reaction.NewReaction ?? []).Where(r => r.Type == "emoji" && !string.IsNullOrEmpty(r.Emoji)).Select(r => r.Emoji!).Distinct().ToList();
+        var existing = await db.MessageReactions.Where(r => r.CommunicationId == message.Id && r.ExternalSenderId == sender).ToListAsync(cancellationToken);
+        db.MessageReactions.RemoveRange(existing.Where(r => !emojis.Contains(r.Emoji)));
+        foreach (var emoji in emojis.Where(e => existing.All(r => r.Emoji != e)))
+        {
+            db.MessageReactions.Add(new MessageReaction { CompanyId = account.CompanyId, CommunicationId = message.Id, ExternalSenderId = sender, Emoji = emoji });
+        }
+
+        if (!await InboundPersistence.TrySaveAsync(db, uniqueViolations, cancellationToken))
+        {
+            return false;
+        }
+
+        if (events is not null)
+        {
+            await events.ReactionsAsync(account.CompanyId, message.Id, cancellationToken);
+        }
+
+        return true;
+    }
+
+    // A button press: acknowledge it to Telegram (otherwise the button spins) and keep it in the thread as an
+    // inbound message carrying the button's label, so staff see what the customer chose.
+    private async Task<bool> HandleCallbackAsync(TelegramAccount account, TelegramCallbackQuery callback, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await client.AnswerCallbackQueryAsync(tokenCipher.Decrypt(account.EncryptedBotToken), callback.Id, cancellationToken);
+        }
+        catch (ExternalServiceException ex)
+        {
+            logger.LogInformation(ex, "Telegram answerCallbackQuery failed");
+        }
+
+        if (callback.Message is null)
+        {
+            return true;
+        }
+
+        var conversation = await FindConversationAsync(account, callback.Message.Chat.Id, cancellationToken);
+        if (conversation is null)
+        {
+            return true;
+        }
+
+        var original = await FindMessageAsync(conversation, callback.Message.MessageId, cancellationToken);
+        var label = callback.Data ?? string.Empty;
+        if (original?.ButtonsJson is not null)
+        {
+            try
+            {
+                var rows = JsonSerializer.Deserialize<List<List<MessageButtonDto>>>(original.ButtonsJson, ConversationsService.ButtonJson);
+                label = rows?.SelectMany(r => r).FirstOrDefault(b => b.CallbackData == callback.Data)?.Text ?? label;
+            }
+            catch (JsonException)
+            {
+                // keep the raw callback data
+            }
+        }
+
+        var providerId = "cb:" + callback.Id;
+        if (await db.Communications.IgnoreQueryFilters().AnyAsync(m => m.CompanyId == account.CompanyId && m.ConversationId == conversation.Id && m.ProviderMessageId == providerId, cancellationToken))
+        {
+            return true;
+        }
+
+        var communication = new Communication
+        {
+            CompanyId = account.CompanyId,
+            ContactId = conversation.ContactId,
+            Channel = CommunicationChannel.Telegram,
+            Direction = CommunicationDirection.Inbound,
+            Content = label,
+            ProviderMessageId = providerId,
+            Status = CommunicationStatus.Received,
+            ReplyToCommunicationId = original?.Id,
+            SenderExternalId = callback.From.Id.ToString(),
+        };
+        db.Communications.Add(communication);
+        ConversationWriter.Record(conversation, communication);
+
+        if (!await InboundPersistence.TrySaveAsync(db, uniqueViolations, cancellationToken))
+        {
+            return false;
+        }
+
+        if (events is not null)
+        {
+            await events.MessageAsync("MessageCreated", account.CompanyId, communication.Id, cancellationToken);
         }
 
         return true;

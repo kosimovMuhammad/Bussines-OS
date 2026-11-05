@@ -60,6 +60,15 @@ public class WhatsAppWebhookController(IConfiguration configuration, IBackground
             });
         }
 
+        foreach (var reaction in WhatsAppWebhookParser.ExtractIncomingReactions(json))
+        {
+            await queue.QueueAsync(async (sp, token) =>
+            {
+                var service = sp.GetRequiredService<IWhatsAppService>();
+                await service.ProcessIncomingReactionAsync(reaction, token);
+            });
+        }
+
         return Ok(new { received = true });
     }
 

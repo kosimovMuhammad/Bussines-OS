@@ -56,6 +56,11 @@ public static class WhatsAppWebhookParser
 
                 foreach (var message in messages.EnumerateArray())
                 {
+                    if (message.TryGetProperty("type", out var messageType) && messageType.GetString() == "reaction")
+                    {
+                        continue; // handled by ExtractIncomingReactions
+                    }
+
                     var from = message.TryGetProperty("from", out var f) ? f.GetString() ?? string.Empty : string.Empty;
                     var id = message.TryGetProperty("id", out var i) ? i.GetString() ?? string.Empty : string.Empty;
                     var text = message.TryGetProperty("text", out var t) && t.TryGetProperty("body", out var body)
@@ -71,6 +76,54 @@ public static class WhatsAppWebhookParser
                     }
 
                     results.Add(new IncomingWhatsAppMessage(id, phoneNumberId, from, text, timestamp, profileNames.GetValueOrDefault(from)));
+                }
+            }
+        }
+
+        return results;
+    }
+
+    // type "reaction": { "reaction": { "message_id": "wamid...", "emoji": "..." } } - emoji absent/empty = removed.
+    // (Inbound reaction payloads are not spelled out on the pages checked on 2026-11-06; this follows Meta's
+    // message-type convention and ignores anything that does not have both ids.)
+    public static IReadOnlyList<IncomingWhatsAppReaction> ExtractIncomingReactions(string rawJson)
+    {
+        var results = new List<IncomingWhatsAppReaction>();
+        using var doc = JsonDocument.Parse(rawJson);
+        if (!doc.RootElement.TryGetProperty("entry", out var entries))
+        {
+            return results;
+        }
+
+        foreach (var entry in entries.EnumerateArray())
+        {
+            if (!entry.TryGetProperty("changes", out var changes))
+            {
+                continue;
+            }
+
+            foreach (var change in changes.EnumerateArray())
+            {
+                if (!change.TryGetProperty("value", out var value) || !value.TryGetProperty("messages", out var messages))
+                {
+                    continue;
+                }
+
+                var phoneNumberId = value.TryGetProperty("metadata", out var metadata) && metadata.TryGetProperty("phone_number_id", out var pni) ? pni.GetString() ?? string.Empty : string.Empty;
+                foreach (var message in messages.EnumerateArray())
+                {
+                    if (!message.TryGetProperty("type", out var type) || type.GetString() != "reaction" || !message.TryGetProperty("reaction", out var reaction))
+                    {
+                        continue;
+                    }
+
+                    var from = message.TryGetProperty("from", out var f) ? f.GetString() : null;
+                    var target = reaction.TryGetProperty("message_id", out var t) ? t.GetString() : null;
+                    var emoji = reaction.TryGetProperty("emoji", out var e) ? e.GetString() ?? string.Empty : string.Empty;
+                    if (!string.IsNullOrEmpty(from) && !string.IsNullOrEmpty(target))
+                    {
+                        results.Add(new IncomingWhatsAppReaction(phoneNumberId, from, target, emoji));
+                    }
                 }
             }
         }

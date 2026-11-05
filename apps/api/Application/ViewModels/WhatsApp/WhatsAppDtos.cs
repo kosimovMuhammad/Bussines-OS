@@ -110,3 +110,6 @@ public class SendWhatsAppRequestValidator : AbstractValidator<SendWhatsAppReques
         RuleFor(x => x.Message).NotEmpty();
     }
 }
+
+// A customer reacted to a message (webhook message type "reaction"). Emoji is empty when they removed it.
+public record IncomingWhatsAppReaction(string PhoneNumberId, string From, string TargetProviderMessageId, string Emoji);

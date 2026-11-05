@@ -97,6 +97,8 @@ public class FakeWhatsAppService : IWhatsAppService
 
     public Task ProcessIncomingMessageAsync(IncomingWhatsAppMessage message, CancellationToken cancellationToken = default) => Task.CompletedTask;
 
+    public Task ProcessIncomingReactionAsync(IncomingWhatsAppReaction reaction, CancellationToken cancellationToken = default) => Task.CompletedTask;
+
     public Task<WhatsAppSendResult> SendPlatformTextMessageAsync(string actorUserId, SendPlatformWhatsAppTextRequest request, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException("Not needed in unit tests");
 
