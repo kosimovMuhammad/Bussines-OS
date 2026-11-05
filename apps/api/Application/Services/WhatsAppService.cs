@@ -83,6 +83,11 @@ public class WhatsAppService(
             Status = CommunicationStatus.Queued,
         };
 
+        // Thread = the canonical phone number; a contact's backfilled ('legacy' account) conversation is reused.
+        var conversation = await ConversationWriter.EnsureSavedAsync(db, uniqueViolations, () => ConversationWriter.FindOrAddAsync(
+            db, companyId, CommunicationChannel.Whatsapp, account.Id, to, contact.Id, adoptLegacy: true, cancellationToken), cancellationToken);
+        ConversationWriter.Record(conversation, communication);
+
         try
         {
             var messageId = await client.SendTextMessageAsync(account.PhoneNumberId, accessToken, to, request.Message, cancellationToken);
@@ -169,8 +174,14 @@ public class WhatsAppService(
             ProviderMessageId = message.ProviderMessageId,
             Status = CommunicationStatus.Received,
             Timestamp = message.Timestamp,
+            SenderExternalId = message.From,
         };
         db.Communications.Add(communication);
+
+        var conversation = await ConversationWriter.FindOrAddAsync(
+            db, account.CompanyId, CommunicationChannel.Whatsapp, account.Id,
+            WhatsAppPhoneNumberNormalizer.NormalizeForMatching(message.From), contact.Id, adoptLegacy: true, cancellationToken);
+        ConversationWriter.Record(conversation, communication);
 
         if (!await InboundPersistence.TrySaveAsync(db, uniqueViolations, cancellationToken))
         {

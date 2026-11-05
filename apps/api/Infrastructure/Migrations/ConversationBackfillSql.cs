@@ -28,8 +28,9 @@ public enum BackfillDialect
 //                                       WhatsAppPhoneNumberNormalizer), account = company's WhatsApp account
 //                            Email    : thread = lower-cased contact email, account = 'legacy'
 //                            Note/Call: thread = contactId, account = 'manual'
-//   Collisions (two contacts with the same canonical phone/email) NEVER fail the migration: the
-//   oldest contact keeps the natural thread id, the others get 'legacy:{contactId}'.
+//   Collisions (two contacts with the same canonical phone/email) NEVER fail the migration: the oldest
+//   contact (by createdAt - the same rule the runtime uses to pick a contact by phone) keeps the
+//   natural thread id, the others get 'legacy:{contactId}'.
 //   Communications without a contact cannot be grouped and are left with ConversationId NULL; the
 //   later NOT NULL migration fails fast on them instead of guessing.
 public static class ConversationBackfillSql
@@ -87,10 +88,10 @@ public static class ConversationBackfillSql
                         ELSE 'legacy:' || t."contactId" END,
                    false, t."firstTs"
             FROM (
-                SELECT g."companyId", g."contactId", g.channel, g."firstTs", g.acct, g.cand,
-                       ROW_NUMBER() OVER (PARTITION BY g."companyId", g.channel, g.acct, g.cand ORDER BY g."firstTs", g."contactId") AS rn
+                SELECT g."companyId", g."contactId", g.channel, g."firstTs", g."contactCreatedAt", g.acct, g.cand,
+                       ROW_NUMBER() OVER (PARTITION BY g."companyId", g.channel, g.acct, g.cand ORDER BY g."contactCreatedAt", g."firstTs", g."contactId") AS rn
                 FROM (
-                    SELECT c."companyId", c."contactId", c.channel, MIN(c."timestamp") AS "firstTs",
+                    SELECT c."companyId", c."contactId", c.channel, MIN(c."timestamp") AS "firstTs", MIN(k."createdAt") AS "contactCreatedAt",
                            CASE c.channel
                                WHEN 0 THEN COALESCE({AccountOf("whatsapp_accounts", "c")}, 'legacy')
                                WHEN 2 THEN 'manual'

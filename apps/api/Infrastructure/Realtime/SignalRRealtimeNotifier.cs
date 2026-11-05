@@ -12,4 +12,7 @@ public class SignalRRealtimeNotifier(IHubContext<MessagingHub> hub) : IRealtimeN
         branchId is null
             ? hub.Clients.Group(GroupNames.All(companyId)).SendAsync(EventName, communication, cancellationToken)
             : hub.Clients.Groups(GroupNames.Owners(companyId), GroupNames.Branch(companyId, branchId)).SendAsync(EventName, communication, cancellationToken);
+
+    public Task NotifyCompanyLevelCommunicationAsync(string companyId, CommunicationDto communication, CancellationToken cancellationToken = default) =>
+        hub.Clients.Groups(GroupNames.Owners(companyId), GroupNames.Admins(companyId)).SendAsync(EventName, communication, cancellationToken);
 }

@@ -201,6 +201,12 @@ public class InstagramService(
             Status = CommunicationStatus.Queued,
         };
 
+        // Message + conversation + LastMessage* are saved by the single SaveChanges below.
+        var conversation = await ConversationWriter.EnsureSavedAsync(db, uniqueViolations, () => ConversationWriter.ResolveForLinkAsync(
+            db, companyId, link.ConversationId, CommunicationChannel.Instagram, account.Id, link.InstagramScopedId, contact.Id, cancellationToken), cancellationToken);
+        link.ConversationId = conversation.Id;
+        ConversationWriter.Record(conversation, communication);
+
         try
         {
             var messageId = await client.SendMessageAsync(accessToken, account.InstagramBusinessAccountId, link.InstagramScopedId, request.Message, cancellationToken);
@@ -314,6 +320,7 @@ public class InstagramService(
         var contact = await db.Contacts.SingleOrDefaultAsync(c => c.Id == request.ContactId && c.CompanyId == companyId, cancellationToken)
             ?? throw new NotFoundException("Contact not found");
 
+        await ConversationWriter.LinkContactAsync(db, companyId, link.ConversationId, contact.Id, cancellationToken);
         link.ContactId = contact.Id;
         link.LinkMethod = InstagramLinkMethod.ManuallyLinked;
         link.LinkedAt = DateTime.UtcNow;
@@ -334,8 +341,15 @@ public class InstagramService(
                 Content = link.LastMessagePreview,
                 Status = CommunicationStatus.Received,
                 Timestamp = link.LinkedAt.Value,
+                SenderExternalId = link.InstagramScopedId,
             };
             db.Communications.Add(backfilled);
+
+            var accountId = await ConversationWriter.OldestActiveInstagramAccountIdAsync(db, companyId, cancellationToken);
+            var conversation = await ConversationWriter.ResolveForLinkAsync(
+                db, companyId, link.ConversationId, CommunicationChannel.Instagram, accountId, link.InstagramScopedId, contact.Id, cancellationToken);
+            link.ConversationId = conversation.Id;
+            ConversationWriter.Record(conversation, backfilled);
             link.LastMessagePreview = null;
         }
 
@@ -395,7 +409,9 @@ public class InstagramService(
             return null;
         }
 
-        var link = await db.InstagramConversationLinks.SingleOrDefaultAsync(
+        // Local first: an earlier event in the SAME payload may have created this link (unsaved).
+        var link = db.InstagramConversationLinks.Local.FirstOrDefault(l => l.CompanyId == account.CompanyId && l.InstagramScopedId == senderId)
+            ?? await db.InstagramConversationLinks.SingleOrDefaultAsync(
             l => l.CompanyId == account.CompanyId && l.InstagramScopedId == senderId, cancellationToken);
 
         if (link is null)
@@ -431,7 +447,9 @@ public class InstagramService(
         }
         else
         {
-            var existingContact = await db.Contacts.SingleOrDefaultAsync(c => c.Id == link.ContactId, cancellationToken);
+            // Local first: an earlier event in the SAME payload may have auto-created this contact (unsaved).
+            var existingContact = db.Contacts.Local.FirstOrDefault(c => c.Id == link.ContactId)
+                ?? await db.Contacts.SingleOrDefaultAsync(c => c.Id == link.ContactId, cancellationToken);
             if (existingContact is null)
             {
                 logger.LogWarning("Instagram webhook: link {LinkId} points at a missing contact {ContactId}; dropping event", link.Id, link.ContactId);
@@ -450,8 +468,15 @@ public class InstagramService(
             ProviderMessageId = message.Mid,
             Status = CommunicationStatus.Received,
             Timestamp = DateTimeOffset.FromUnixTimeMilliseconds(messagingEvent.Timestamp).UtcDateTime,
+            SenderExternalId = senderId,
         };
         db.Communications.Add(communication);
+
+        // Same unit of work as the message: conversation (on the account that received it) + LastMessage*.
+        var conversation = await ConversationWriter.FindOrAddAsync(
+            db, account.CompanyId, CommunicationChannel.Instagram, account.Id, senderId, contact.Id, adoptLegacy: false, cancellationToken);
+        link.ConversationId = conversation.Id;
+        ConversationWriter.Record(conversation, communication);
         logger.LogInformation(
             "Instagram webhook: saved inbound communication {Mid} for contact {ContactId}", message.Mid, link.ContactId);
 

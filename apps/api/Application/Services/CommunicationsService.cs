@@ -43,6 +43,12 @@ public class CommunicationsService(IAppDbContext db, IRealtimeNotifier notifier)
         };
 
         db.Communications.Add(communication);
+
+        // Notes/calls: one 'manual' conversation per contact; saved in the same transaction as the note.
+        var conversation = await ConversationWriter.FindOrAddAsync(
+            db, companyId, CommunicationChannel.ManualNote, ConversationWriter.ManualAccount, contact.Id, contact.Id, adoptLegacy: false, cancellationToken);
+        ConversationWriter.Record(conversation, communication);
+
         await db.SaveChangesAsync(cancellationToken);
 
         communication.Contact = contact;

@@ -10,4 +10,9 @@ namespace BusinessOS.Application.Abstraction;
 public interface IRealtimeNotifier
 {
     Task NotifyNewCommunicationAsync(string companyId, string? branchId, CommunicationDto communication, CancellationToken cancellationToken = default);
+
+    // For a message in a conversation with NO contact yet (unlinked chat). Such conversations are
+    // company-level, not branch-scoped: only Owner and Admin may see them (see
+    // DataContext.ApplyConversationFilter), so the event must not reach every connected client.
+    Task NotifyCompanyLevelCommunicationAsync(string companyId, CommunicationDto communication, CancellationToken cancellationToken = default);
 }

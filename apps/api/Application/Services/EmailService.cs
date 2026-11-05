@@ -15,7 +15,8 @@ public class EmailService(
     IOutlookClient outlookClient,
     IOAuthStateService oauthState,
     ITokenCipher tokenCipher,
-    ILogger<EmailService> logger) : IEmailService
+    ILogger<EmailService> logger,
+    IUniqueViolationDetector uniqueViolations) : IEmailService
 {
     public string GetGmailAuthUrl(string userId, string companyId) =>
         gmailClient.GetAuthUrl(oauthState.Create(userId, companyId));
@@ -72,7 +73,15 @@ public class EmailService(
             Direction = CommunicationDirection.Outbound,
             Content = $"{request.Subject}\n\n{request.Body}",
             Status = CommunicationStatus.Queued,
+            SenderUserId = userId,
         };
+
+        // Thread = the contact's address on the connected mailbox. The backfilled ('legacy' account)
+        // conversation of this contact is reused. There is no inbound mail sync yet, so no real mail
+        // thread ids exist to key on.
+        var conversation = await ConversationWriter.EnsureSavedAsync(db, uniqueViolations, () => ConversationWriter.FindOrAddAsync(
+            db, companyId, CommunicationChannel.Email, connection.Id, contact.Email.Trim().ToLowerInvariant(), contact.Id, adoptLegacy: true, cancellationToken), cancellationToken);
+        ConversationWriter.Record(conversation, communication);
 
         try
         {

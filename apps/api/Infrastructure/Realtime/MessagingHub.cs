@@ -31,6 +31,10 @@ public class MessagingHub : Hub
         {
             await Groups.AddToGroupAsync(Context.ConnectionId, GroupNames.Owners(companyId));
         }
+        if (role == "Admin")
+        {
+            await Groups.AddToGroupAsync(Context.ConnectionId, GroupNames.Admins(companyId));
+        }
         if (!string.IsNullOrEmpty(branchId))
         {
             await Groups.AddToGroupAsync(Context.ConnectionId, GroupNames.Branch(companyId, branchId));
@@ -44,5 +48,6 @@ internal static class GroupNames
 {
     public static string All(string companyId) => $"company:{companyId}:all";
     public static string Owners(string companyId) => $"company:{companyId}:owners";
+    public static string Admins(string companyId) => $"company:{companyId}:admins";
     public static string Branch(string companyId, string branchId) => $"company:{companyId}:branch:{branchId}";
 }

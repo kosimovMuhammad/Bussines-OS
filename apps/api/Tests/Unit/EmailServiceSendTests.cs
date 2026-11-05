@@ -169,7 +169,7 @@ public class EmailServiceSendTests
             outlook,
             new FakeOAuthStateService(),
             new FakeTokenCipher(),
-            NullLogger<EmailService>.Instance);
+            NullLogger<EmailService>.Instance, new SqliteUniqueViolationDetector());
         return (service, gmail, outlook);
     }
 

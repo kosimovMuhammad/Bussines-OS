@@ -150,10 +150,17 @@ public class FakeTokenCipher : ITokenCipher
 public class FakeRealtimeNotifier : IRealtimeNotifier
 {
     public List<CommunicationDto> Notified { get; } = [];
+    public List<CommunicationDto> NotifiedCompanyLevel { get; } = [];
 
     public Task NotifyNewCommunicationAsync(string companyId, string? branchId, CommunicationDto communication, CancellationToken cancellationToken = default)
     {
         Notified.Add(communication);
+        return Task.CompletedTask;
+    }
+
+    public Task NotifyCompanyLevelCommunicationAsync(string companyId, CommunicationDto communication, CancellationToken cancellationToken = default)
+    {
+        NotifiedCompanyLevel.Add(communication);
         return Task.CompletedTask;
     }
 }

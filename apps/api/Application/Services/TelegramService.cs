@@ -100,6 +100,12 @@ public class TelegramService(
             Status = CommunicationStatus.Queued,
         };
 
+        // Message + conversation + LastMessage* are saved by the single SaveChanges below.
+        var conversation = await ConversationWriter.EnsureSavedAsync(db, uniqueViolations, () => ConversationWriter.ResolveForLinkAsync(
+            db, companyId, link.ConversationId, CommunicationChannel.Telegram, account.Id, link.ChatId.ToString(), contact.Id, cancellationToken), cancellationToken);
+        link.ConversationId = conversation.Id;
+        ConversationWriter.Record(conversation, communication);
+
         try
         {
             var messageId = await client.SendMessageAsync(botToken, link.ChatId, request.Message, cancellationToken);
@@ -236,6 +242,7 @@ public class TelegramService(
         var contact = await db.Contacts.SingleOrDefaultAsync(c => c.Id == request.ContactId && c.CompanyId == companyId, cancellationToken)
             ?? throw new NotFoundException("Contact not found");
 
+        await ConversationWriter.LinkContactAsync(db, companyId, link.ConversationId, contact.Id, cancellationToken);
         link.ContactId = contact.Id;
         link.LinkMethod = TelegramLinkMethod.ManuallyLinked;
         link.LinkedAt = DateTime.UtcNow;
@@ -258,6 +265,7 @@ public class TelegramService(
 
         if (matchedContact is not null)
         {
+            await ConversationWriter.LinkContactAsync(db, account.CompanyId, link.ConversationId, matchedContact.Id, cancellationToken);
             link.ContactId = matchedContact.Id;
             link.LinkMethod = TelegramLinkMethod.AutoMatchedByPhone;
             link.LinkedAt = DateTime.UtcNow;
@@ -308,8 +316,16 @@ public class TelegramService(
             ProviderMessageId = providerMessageId,
             Status = CommunicationStatus.Received,
             Timestamp = DateTimeOffset.FromUnixTimeSeconds(message.Date).UtcDateTime,
+            SenderExternalId = message.From?.Id.ToString(),
         };
         db.Communications.Add(communication);
+
+        // The conversation lives on the bot that ACTUALLY received this webhook (known from the webhook
+        // secret), not on whichever bot is oldest. Saved together with the message below.
+        var conversation = await ConversationWriter.FindOrAddAsync(
+            db, account.CompanyId, CommunicationChannel.Telegram, account.Id, message.Chat.Id.ToString(), contact.Id, adoptLegacy: false, cancellationToken);
+        link.ConversationId = conversation.Id;
+        ConversationWriter.Record(conversation, communication);
 
         return (communication, contact);
     }
