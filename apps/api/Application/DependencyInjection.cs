@@ -21,6 +21,7 @@ public static class DependencyInjection
         services.AddScoped<ICommunicationsService, CommunicationsService>();
         services.AddScoped<IConversationsService, ConversationsService>();
         services.AddScoped<IConversationContactLinker, ConversationContactLinker>();
+        services.AddScoped<IConversationMergeService, ConversationMergeService>();
         services.AddScoped<IMessageActionsService, MessageActionsService>();
         services.AddScoped<IChannelGateway, ChannelGateway>();
         services.AddScoped<IChatEventPublisher, ChatEventPublisher>();

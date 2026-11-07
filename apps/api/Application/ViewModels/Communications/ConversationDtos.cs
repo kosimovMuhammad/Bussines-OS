@@ -118,6 +118,9 @@ public record MarkConversationReadRequest(string? MessageId = null);
 
 public record ConversationReadResultDto(string ConversationId, string? LastReadMessageId, int UnreadCount);
 
+// Result of merging a duplicate thread into another: the surviving conversation and what was moved. The source is archived, not deleted.
+public record ConversationMergeResultDto(ConversationDto Target, string ArchivedConversationId, int MovedMessages, int MovedReports, int MovedPendingAttachments, int MergedReadStates);
+
 public record ChannelUnreadDto(string Channel, int UnreadCount, int UnreadConversations);
 
 public record UnreadCountsDto(int Total, int TotalConversations, IReadOnlyList<ChannelUnreadDto> Channels);

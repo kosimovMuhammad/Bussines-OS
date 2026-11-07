@@ -18,6 +18,7 @@ public class ConversationsController(
     IConversationsService conversations,
     IMessageActionsService actions,
     IConversationContactLinker linker,
+    IConversationMergeService merger,
     IPresenceService presence,
     IValidator<LinkConversationContactRequest> linkValidator,
     IValidator<CreateConversationContactRequest> createContactValidator,
@@ -103,6 +104,17 @@ public class ConversationsController(
         await linkValidator.ValidateAndThrowAppAsync(request, ct);
         return Ok(await linker.LinkAsync(currentUser.CompanyId!, currentUser.UserId!, id, request.ContactId, ct));
     }
+
+    // Owner/Admin only. Moves every message (order kept), report, pending upload, chat link and read state of the
+    // duplicate {id} into {targetId}, recomputes the target's last message / unread state, then ARCHIVES {id} (no hard delete).
+    // Same company and same channel only; errors: 404 unknown, 422 merge_channel_mismatch / merge_contact_mismatch, 409 duplicate provider ids.
+    [HttpPost("{id}/merge-into/{targetId}")]
+    [ProducesResponseType<ConversationMergeResultDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    public async Task<IActionResult> MergeInto(string id, string targetId, CancellationToken ct) =>
+        Ok(await merger.MergeAsync(currentUser.CompanyId!, currentUser.UserId!, currentUser.Role ?? Domain.Enums.Role.ReadOnly, id, targetId, ct));
 
     // Create a contact from the conversation's customer and link the conversation to it in one call.
     [HttpPost("{id}/create-contact")]
