@@ -49,7 +49,9 @@ public class MessageActionsService(
     IRealtimeNotifier notifier,
     IAuditLogService auditLog,
     ILogger<MessageActionsService> logger,
-    IWhatsAppTemplateService? whatsAppTemplates = null) : IMessageActionsService
+    IWhatsAppTemplateService? whatsAppTemplates = null,
+    IGifProvider? gifs = null,
+    IRemoteImageDownloader? gifDownloader = null) : IMessageActionsService
 {
     private static readonly TimeSpan WhatsAppWindow = TimeSpan.FromHours(24);
 
@@ -92,6 +94,38 @@ public class MessageActionsService(
             {
                 CompanyId = actor.CompanyId, Type = MessageAttachmentType.Sticker, StorageKey = sticker.StorageKey, MimeType = "image/webp",
                 SizeBytes = size, FileName = sticker.Id + ".webp", Width = StickerCatalog.Size, Height = StickerCatalog.Size,
+            });
+        }
+
+        if (!string.IsNullOrWhiteSpace(request.GifUrl))
+        {
+            if (gifs is null || !gifs.IsConfigured || gifDownloader is null)
+            {
+                throw new CodedAppException("gifs_not_configured", "GIF sending is not configured on this server.", 422);
+            }
+
+            if (!caps.CanSendGif)
+            {
+                throw new ChannelFeatureNotSupportedException(conversation.Channel.ToString(), "send_gif");
+            }
+
+            if (!GifUrlPolicy.IsAllowed(request.GifUrl))
+            {
+                throw new CodedAppException("gif_url_not_allowed", "Only GIFs from the GIF picker can be sent.", 422);
+            }
+
+            const long maxGifBytes = 16L * 1024 * 1024;
+            var gif = await gifDownloader.DownloadFileAsync(request.GifUrl, maxGifBytes, cancellationToken)
+                ?? throw new CodedAppException("gif_download_failed", "The GIF could not be downloaded.", 422);
+            var gifMime = ChannelMediaRules.Normalize(gif.MimeType);
+            var gifType = ChannelMediaRules.Classify(gifMime, null);
+            ChannelMediaRules.EnsureAllowed(conversation.Channel, gifType, gifMime, gif.Content.LongLength);
+            var gifName = "gif-" + Guid.NewGuid().ToString("N")[..12] + (gifMime == "image/gif" ? ".gif" : ".mp4");
+            var gifKey = storage.BuildKey(actor.CompanyId, gifName);
+            await storage.UploadAsync(gifKey, gif.Content, gifMime, cancellationToken);
+            outgoing.Add(new MessageAttachment
+            {
+                CompanyId = actor.CompanyId, Type = gifType, StorageKey = gifKey, MimeType = gifMime, SizeBytes = gif.Content.LongLength, FileName = gifName,
             });
         }
 

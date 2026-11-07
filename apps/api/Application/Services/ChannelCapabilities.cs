@@ -18,7 +18,8 @@ public record ChannelCapabilitiesDto(
     bool CanSendVideo,
     bool CanSendFile,
     int MaxFileSizeMb,
-    bool HasMessagingWindow);
+    bool HasMessagingWindow,
+    bool CanSendGif = false);
 
 // What each provider's API lets us do, checked against the official docs on 2026-11-06 (see
 // docs/CHANNEL_CAPABILITIES.md for the sources and caveats). "Local" = only inside the CRM; "ForCustomer" =
@@ -38,5 +39,6 @@ public static class ChannelCapabilities
 
     private static ChannelCapabilitiesDto New(string channel, bool editLocal, bool deleteLocal, bool editForCustomer, bool deleteForCustomer, bool react, bool reply,
         bool pin, bool forward, bool sticker, bool voice, bool image, bool video, bool file, int maxFileSizeMb, bool window) =>
-        new(channel, editLocal, deleteLocal, editForCustomer, deleteForCustomer, react, reply, pin, forward, sticker, voice, image, video, file, maxFileSizeMb, window);
+        new(channel, editLocal, deleteLocal, editForCustomer, deleteForCustomer, react, reply, pin, forward, sticker, voice, image, video, file, maxFileSizeMb, window,
+            CanSendGif: channel is "Telegram" or "Whatsapp" or "Instagram"); // GIFs go out as MP4 video; the endpoint also needs a GIPHY key (see CommunicationsController)
 }

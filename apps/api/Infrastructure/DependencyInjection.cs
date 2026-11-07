@@ -87,6 +87,7 @@ public static class DependencyInjection
 
         services.AddHttpClient();
         services.AddSingleton<IRemoteImageDownloader, RemoteImageDownloader>();
+        services.AddSingleton<IGifProvider, BusinessOS.Infrastructure.Gifs.GiphyClient>();
         services.AddSingleton<IAudioTranscoder, FfmpegAudioTranscoder>();
         services.AddSingleton<IEmailInboxClient, BusinessOS.Infrastructure.Email.GmailInboxClient>();
         services.AddSingleton<IEmailInboxClient, BusinessOS.Infrastructure.Email.OutlookInboxClient>();

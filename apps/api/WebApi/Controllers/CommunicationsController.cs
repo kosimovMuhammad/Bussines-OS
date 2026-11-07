@@ -19,7 +19,8 @@ public class CommunicationsController(
     ICommunicationsService communicationsService,
     IMessageActionsService actions,
     ICurrentUserContext currentUser,
-    IValidator<CreateNoteRequest> createNoteValidator) : ControllerBase
+    IValidator<CreateNoteRequest> createNoteValidator,
+    IGifProvider gifs) : ControllerBase
 {
     [HttpGet]
     public async Task<IActionResult> List([FromQuery] QueryCommunicationsRequest query, CancellationToken ct) =>
@@ -35,7 +36,11 @@ public class CommunicationsController(
     // What this channel's API allows (edit/delete for the customer, reactions, voice, stickers, ...). Drives which
     // actions the UI offers.
     [HttpGet("channels/{channel}/capabilities")]
-    public IActionResult Capabilities(CommunicationChannel channel) => Ok(ChannelCapabilities.For(channel));
+    public IActionResult Capabilities(CommunicationChannel channel)
+    {
+        var caps = ChannelCapabilities.For(channel);
+        return Ok(caps with { CanSendGif = caps.CanSendGif && gifs.IsConfigured }); // false when GIPHY_API_KEY is not set
+    }
 
     // Owner/Admin: customer messages that staff reported.
     [HttpGet("reports")]

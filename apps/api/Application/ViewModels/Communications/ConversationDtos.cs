@@ -140,7 +140,8 @@ public record SendMessageRequest(
     string? Subject = null,
     IReadOnlyList<IReadOnlyList<MessageButtonDto>>? Buttons = null,
     WhatsAppTemplateRef? WhatsAppTemplate = null,
-    string? StickerId = null);   // a built-in sticker (GET /stickers/packs)
+    string? StickerId = null,   // a built-in sticker (GET /stickers/packs)
+    string? GifUrl = null);     // a GIF picked from GET /gifs/search (use the item mp4Url); only the GIF provider CDN hosts are accepted
 
 // Variables = BODY values in the order of GET /whatsapp/templates `variables`; HeaderVariables = TEXT header values;
 // HeaderMediaUrl = public https URL for an IMAGE/VIDEO/DOCUMENT header. Omit all three for a template without variables.
@@ -187,7 +188,7 @@ public class SendMessageRequestValidator : AbstractValidator<SendMessageRequest>
 {
     public SendMessageRequestValidator()
     {
-        RuleFor(x => x).Must(x => !string.IsNullOrWhiteSpace(x.Text) || !string.IsNullOrWhiteSpace(x.TemplateId) || x.AttachmentIds is { Count: > 0 } || x.WhatsAppTemplate is not null || !string.IsNullOrWhiteSpace(x.StickerId))
+        RuleFor(x => x).Must(x => !string.IsNullOrWhiteSpace(x.Text) || !string.IsNullOrWhiteSpace(x.TemplateId) || x.AttachmentIds is { Count: > 0 } || x.WhatsAppTemplate is not null || !string.IsNullOrWhiteSpace(x.StickerId) || !string.IsNullOrWhiteSpace(x.GifUrl))
             .WithMessage("Message is empty");
         RuleFor(x => x.Text).MaximumLength(10000);
         When(x => x.WhatsAppTemplate is not null, () =>
