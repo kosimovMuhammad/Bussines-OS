@@ -17,6 +17,9 @@ namespace BusinessOS.WebApi.Controllers;
 public class ConversationsController(
     IConversationsService conversations,
     IMessageActionsService actions,
+    IConversationContactLinker linker,
+    IValidator<LinkConversationContactRequest> linkValidator,
+    IValidator<CreateConversationContactRequest> createContactValidator,
     ICurrentUserContext currentUser,
     IValidator<UpdateConversationRequest> updateValidator,
     IValidator<SendMessageRequest> sendValidator) : ControllerBase
@@ -64,5 +67,23 @@ public class ConversationsController(
     {
         await updateValidator.ValidateAndThrowAppAsync(request, ct);
         return Ok(await conversations.UpdateAsync(currentUser.CompanyId!, currentUser.UserId!, id, request, currentUser.Role ?? Domain.Enums.Role.ReadOnly, ct));
+    }
+
+    // Link this conversation (any channel) to an existing contact. Re-linking to another contact is allowed.
+    [HttpPost("{id}/link-contact")]
+    [RequireAction(PermissionAction.Update)]
+    public async Task<IActionResult> LinkContact(string id, LinkConversationContactRequest request, CancellationToken ct)
+    {
+        await linkValidator.ValidateAndThrowAppAsync(request, ct);
+        return Ok(await linker.LinkAsync(currentUser.CompanyId!, currentUser.UserId!, id, request.ContactId, ct));
+    }
+
+    // Create a contact from the conversation's customer and link the conversation to it in one call.
+    [HttpPost("{id}/create-contact")]
+    [RequireAction(PermissionAction.Update)]
+    public async Task<IActionResult> CreateContact(string id, CreateConversationContactRequest request, CancellationToken ct)
+    {
+        await createContactValidator.ValidateAndThrowAppAsync(request, ct);
+        return Ok(await linker.CreateAndLinkAsync(currentUser.CompanyId!, currentUser.UserId!, currentUser.Role ?? Domain.Enums.Role.ReadOnly, currentUser.BranchId, id, request, ct));
     }
 }

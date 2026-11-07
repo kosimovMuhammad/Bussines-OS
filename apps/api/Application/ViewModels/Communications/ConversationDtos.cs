@@ -218,3 +218,25 @@ public record ConversationUpdateDto(
     bool IsArchived,
     bool IsBlocked,
     string? AssignedUserId);
+
+// POST /conversations/{id}/link-contact
+public record LinkConversationContactRequest(string ContactId);
+
+// POST /conversations/{id}/create-contact: creates the contact, then links the conversation to it.
+public record CreateConversationContactRequest(string FirstName, string? LastName = null, string? Phone = null, string? Email = null);
+
+public record ConversationContactDto(ConversationDto Conversation, BusinessOS.Application.ViewModels.Contacts.ContactDto Contact);
+
+public class LinkConversationContactRequestValidator : AbstractValidator<LinkConversationContactRequest>
+{
+    public LinkConversationContactRequestValidator() => RuleFor(x => x.ContactId).NotEmpty();
+}
+
+public class CreateConversationContactRequestValidator : AbstractValidator<CreateConversationContactRequest>
+{
+    public CreateConversationContactRequestValidator()
+    {
+        RuleFor(x => x.FirstName).NotEmpty().MaximumLength(200);
+        RuleFor(x => x.Email).EmailAddress().When(x => !string.IsNullOrWhiteSpace(x.Email));
+    }
+}
