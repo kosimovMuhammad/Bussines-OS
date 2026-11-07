@@ -16,4 +16,5 @@ public record AuthSessionDto(string AccessToken, UserDto User);
 
 // Error envelope of every non-2xx response (ExceptionHandlingMiddleware). Message is a string, a string[] (validation) or an
 // object { code, message, ... } for coded errors (e.g. channel_feature_not_supported, LIMIT_EXCEEDED).
-public record ApiErrorDto(int StatusCode, object Message, string Error);
+// RetryAfter (seconds) is present on 429 when the wait is known (also sent as the Retry-After header).
+public record ApiErrorDto(int StatusCode, object Message, string Error, int? RetryAfter = null);

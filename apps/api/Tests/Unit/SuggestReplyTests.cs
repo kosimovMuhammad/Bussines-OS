@@ -61,8 +61,8 @@ public class SuggestReplyTests
         return (db, company, user, conversation);
     }
 
-    private static SuggestReplyService Service(TestDb db, FakeGemini gemini, FakeUsage usage, IFeatureAccessService? access = null) =>
-        new(db.Context, gemini, access ?? new NoopFeatureAccessService(), usage, NullLogger<SuggestReplyService>.Instance);
+    private static SuggestReplyService Service(TestDb db, IGeminiClient gemini, FakeUsage usage, IFeatureAccessService? access = null, Microsoft.Extensions.Caching.Memory.IMemoryCache? cache = null) =>
+        new(db.Context, gemini, access ?? new NoopFeatureAccessService(), usage, cache ?? new Microsoft.Extensions.Caching.Memory.MemoryCache(new Microsoft.Extensions.Caching.Memory.MemoryCacheOptions()), NullLogger<SuggestReplyService>.Instance);
 
     [Fact]
     public async Task Suggests_UsingOnlyVisibleMessages_RecordsUsage()
@@ -112,6 +112,72 @@ public class SuggestReplyTests
         var empty = db.Add(new Conversation { CompanyId = company.Id, Channel = CommunicationChannel.Telegram, ChannelAccountId = "a", ExternalThreadId = "2" });
         var ex = await Assert.ThrowsAsync<CodedAppException>(() => service.SuggestAsync(company.Id, user.Id, new SuggestReplyRequest(empty.Id)));
         Assert.Equal("nothing_to_reply_to", ex.Code);
+    }
+
+    [Fact]
+    public async Task SameConversationAndLastMessage_ReusesTheSuggestions_WithoutAnotherModelCallOrUsage()
+    {
+        var (db, company, user, conversation) = Seed();
+        using var _ = db;
+        var gemini = new CountingGemini();
+        var usage = new FakeUsage();
+        var service = Service(db, gemini, usage);
+
+        var first = await service.SuggestAsync(company.Id, user.Id, new SuggestReplyRequest(conversation.Id));
+        var second = await service.SuggestAsync(company.Id, user.Id, new SuggestReplyRequest(conversation.Id));
+        Assert.Equal((1, first.Suggestions), (gemini.Calls, second.Suggestions));
+        Assert.Equal(["suggest-reply"], usage.Recorded);
+
+        // A different guidance text is a different question; a new customer message invalidates the cached answer.
+        await service.SuggestAsync(company.Id, user.Id, new SuggestReplyRequest(conversation.Id, "be brief"));
+        Assert.Equal(2, gemini.Calls);
+        db.Context.Communications.Add(new Communication { CompanyId = company.Id, ContactId = conversation.ContactId!, ConversationId = conversation.Id, Direction = CommunicationDirection.Inbound, Content = "And shipping?", Timestamp = DateTime.UtcNow });
+        db.Context.SaveChanges();
+        await service.SuggestAsync(company.Id, user.Id, new SuggestReplyRequest(conversation.Id));
+        Assert.Equal(3, gemini.Calls);
+    }
+
+    [Fact]
+    public async Task GeminiQuota429_IsAClassified429WithRetryAfter_AndIsNotCached()
+    {
+        var (db, company, user, conversation) = Seed();
+        using var _ = db;
+        var gemini = new CountingGemini { Fail = new RateLimitedException("quota", 37) };
+        var service = Service(db, gemini, new FakeUsage());
+
+        var error = await Assert.ThrowsAsync<RateLimitedException>(() => service.SuggestAsync(company.Id, user.Id, new SuggestReplyRequest(conversation.Id)));
+        gemini.Fail = null;
+        var ok = await service.SuggestAsync(company.Id, user.Id, new SuggestReplyRequest(conversation.Id));
+
+        Assert.Equal(37, error.RetryAfterSeconds);
+        Assert.Equal(3, ok.Suggestions.Count);
+    }
+
+    [Fact]
+    public void GeminiRetryAfter_ComesFromHeader_RetryInfo_Message_OrTheDailyReset()
+    {
+        var withHeader = new HttpResponseMessage(System.Net.HttpStatusCode.TooManyRequests);
+        withHeader.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(12));
+        var plain = new HttpResponseMessage(System.Net.HttpStatusCode.TooManyRequests);
+        var noon = new DateTime(2026, 11, 7, 12, 0, 0, DateTimeKind.Utc);
+
+        Assert.Equal(12, BusinessOS.Infrastructure.Ai.GeminiClient.RetryAfterSeconds(withHeader, "{}"));
+        Assert.Equal(14, BusinessOS.Infrastructure.Ai.GeminiClient.RetryAfterSeconds(plain, """{"error":{"details":[{"retryDelay":"13.2s"}]}}"""));
+        Assert.Equal(9, BusinessOS.Infrastructure.Ai.GeminiClient.RetryAfterSeconds(plain, "quota exceeded. Please retry in 8.4s."));
+        Assert.Equal(20 * 3600, BusinessOS.Infrastructure.Ai.GeminiClient.RetryAfterSeconds(plain, "GenerateRequestsPerDayPerProjectPerModel-FreeTier", noon));
+        Assert.Equal(60, BusinessOS.Infrastructure.Ai.GeminiClient.RetryAfterSeconds(plain, "{}"));
+    }
+
+    private sealed class CountingGemini : IGeminiClient
+    {
+        public int Calls { get; private set; }
+        public Exception? Fail { get; set; }
+
+        public Task<string> GenerateAsync(string prompt, bool jsonMode = false, int maxOutputTokens = 2048, CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return Fail is not null ? throw Fail : Task.FromResult("""{"suggestions":["A","B","C"]}""");
+        }
     }
 
     [Fact]

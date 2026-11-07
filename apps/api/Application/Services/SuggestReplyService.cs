@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using BusinessOS.Application.Abstraction;
 using BusinessOS.Application.Configurations.Exceptions;
@@ -5,6 +7,7 @@ using BusinessOS.Application.Constants;
 using BusinessOS.Domain.Enums;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
 
 namespace BusinessOS.Application.Services;
@@ -40,10 +43,14 @@ public class SuggestReplyService(
     IGeminiClient gemini,
     IFeatureAccessService featureAccess,
     IAiUsageService aiUsage,
+    IMemoryCache cache,
     ILogger<SuggestReplyService> logger) : ISuggestReplyService
 {
     public const int MessagesConsidered = 20;
     private const int MaxCharsPerMessage = 600;
+    // Same conversation + same last message + same transcript/instruction = same suggestions: reuse them instead of spending
+    // another Gemini request (the free tier allows 20 a day).
+    private static readonly TimeSpan CacheFor = TimeSpan.FromHours(6);
 
     public async Task<SuggestReplyResponse> SuggestAsync(string companyId, string userId, SuggestReplyRequest request, CancellationToken cancellationToken = default)
     {
@@ -61,7 +68,7 @@ public class SuggestReplyService(
                 && !db.MessageHiddenForUsers.Any(h => h.CommunicationId == m.Id && h.UserId == userId))
             .OrderByDescending(m => m.Timestamp).ThenByDescending(m => m.Id)
             .Take(MessagesConsidered)
-            .Select(m => new { m.Direction, m.Content })
+            .Select(m => new { m.Id, m.Direction, m.Content })
             .ToListAsync(cancellationToken);
         recent.Reverse();
 
@@ -89,6 +96,12 @@ public class SuggestReplyService(
             Reply ONLY as JSON: {"suggestions": ["...", "...", "..."]}
             """;
 
+        var cacheKey = $"suggest-reply:{companyId}:{conversation.Id}:{recent[^1].Id}:{Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(prompt)))[..16]}";
+        if (cache.TryGetValue(cacheKey, out IReadOnlyList<string>? cached) && cached is not null)
+        {
+            return new SuggestReplyResponse(conversation.Id, cached); // no model call, nothing metered
+        }
+
         string raw;
         try
         {
@@ -99,6 +112,11 @@ public class SuggestReplyService(
             logger.LogInformation(ex, "Suggest-reply: Gemini call failed");
             throw ExternalSendErrorMapper.Map("AI", ex);
         }
+        catch (InvalidOperationException ex)
+        {
+            logger.LogWarning(ex, "Suggest-reply: Gemini gave no usable response");
+            throw new ServiceUnavailableException("The AI returned no usable reply, try again");
+        }
 
         var suggestions = Parse(raw);
         if (suggestions.Count == 0)
@@ -106,6 +124,7 @@ public class SuggestReplyService(
             throw new ServiceUnavailableException("The AI returned no usable reply, try again");
         }
 
+        cache.Set(cacheKey, (IReadOnlyList<string>)suggestions, CacheFor);
         await aiUsage.RecordAsync(companyId, userId, AiUsageEndpoints.SuggestReply, cancellationToken: cancellationToken);
         return new SuggestReplyResponse(conversation.Id, suggestions);
     }

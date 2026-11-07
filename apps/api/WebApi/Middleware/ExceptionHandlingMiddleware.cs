@@ -52,6 +52,12 @@ public class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Exception
 
         context.Response.StatusCode = status;
         context.Response.ContentType = "application/json";
+        if (ex is RateLimitedException { RetryAfterSeconds: { } waitSeconds })
+        {
+            await context.Response.WriteAsJsonAsync(new { statusCode = status, message, error, retryAfter = waitSeconds });
+            return;
+        }
+
         await context.Response.WriteAsJsonAsync(new { statusCode = status, message, error });
     }
 
