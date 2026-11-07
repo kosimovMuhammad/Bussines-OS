@@ -21,7 +21,8 @@ public class CommunicationsController(
     IMessageActionsService actions,
     ICurrentUserContext currentUser,
     IValidator<CreateNoteRequest> createNoteValidator,
-    IGifProvider gifs) : ControllerBase
+    IGifProvider gifs,
+    IAudioTranscoder audioTranscoder) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<CommunicationDto>>(StatusCodes.Status200OK)]
@@ -42,8 +43,7 @@ public class CommunicationsController(
     [ProducesResponseType<ChannelCapabilitiesDto>(StatusCodes.Status200OK)]
     public IActionResult Capabilities(CommunicationChannel channel)
     {
-        var caps = ChannelCapabilities.For(channel);
-        return Ok(caps with { CanSendGif = caps.CanSendGif && gifs.IsConfigured }); // false when GIPHY_API_KEY is not set
+        return Ok(ChannelCapabilities.Effective(channel, gifs.IsConfigured, audioTranscoder.IsAvailable)); // canSendGif=false without GIPHY_API_KEY, canSendVoice=false without ffmpeg
     }
 
     // Owner/Admin: customer messages that staff reported.

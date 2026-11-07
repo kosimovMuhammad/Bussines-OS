@@ -37,6 +37,14 @@ public static class ChannelCapabilities
         _ => New(channel.ToString(), true, true, false, false, false, false, true, true, false, false, false, false, false, 0, false),
     };
 
+    // The static table narrowed by what this server can actually do right now: GIFs need a GIPHY key, voice notes need ffmpeg
+    // (Telegram/WhatsApp want OGG/Opus, browsers record WebM/MP4).
+    public static ChannelCapabilitiesDto Effective(CommunicationChannel channel, bool gifsConfigured, bool voiceTranscoderAvailable)
+    {
+        var caps = For(channel);
+        return caps with { CanSendGif = caps.CanSendGif && gifsConfigured, CanSendVoice = caps.CanSendVoice && voiceTranscoderAvailable };
+    }
+
     private static ChannelCapabilitiesDto New(string channel, bool editLocal, bool deleteLocal, bool editForCustomer, bool deleteForCustomer, bool react, bool reply,
         bool pin, bool forward, bool sticker, bool voice, bool image, bool video, bool file, int maxFileSizeMb, bool window) =>
         new(channel, editLocal, deleteLocal, editForCustomer, deleteForCustomer, react, reply, pin, forward, sticker, voice, image, video, file, maxFileSizeMb, window,
