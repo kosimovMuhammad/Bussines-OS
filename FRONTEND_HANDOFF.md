@@ -395,3 +395,26 @@ All the other notification types (deal assigned, task due, ...) also fire `Notif
 
 ### Read on open
 `POST /conversations/{id}/read` (and the hub's `MarkRead`) also marks that chat's notification read for the caller and fires `NotificationUpdated` + `UnreadNotificationCountChanged`. If a specific older `messageId` is passed and newer messages are still unread, the notification stays unread.
+
+## 14. Read-only legacy threads, AI rate limit, voice capability (2026-11-07)
+
+### Read-only conversations (`canSend`)
+`ConversationDto` (list, detail) gained `canSend: boolean` (default `true`) and `readOnlyReason: string | null`. Backfilled threads whose chat/recipient could not be recovered (`legacy:*` threads) are `canSend = false`; reasons: `no_telegram_chat`, `no_phone_number`, `no_instagram_recipient`, `no_email_address`. Disable the composer for them and show a translated hint. History stays readable.
+Sending (or edit/delete/react for the customer) on such a thread answers **422** `{ message: { code: "conversation_read_only", message } }` - no message row is created. A legacy thread that is only a duplicate of a chat which has its own conversation still sends (it is routed to the contact's chat), so it stays `canSend = true`. Where the contact's chat link was unclaimed it is re-attached automatically on server start.
+
+### AI quota (Gemini free tier, 20 requests/day)
+When the model quota is exhausted `POST /ai/suggest-reply` (and other AI calls) answer **429** with the `Retry-After` header **and** `retryAfter` (seconds) in the body: `{ statusCode: 429, error, message, retryAfter }`. Disable the "suggest" button until then. Provider outage / bad server key -> **503** (not 401). Suggestions are cached for 6 h per conversation + last message (+ guidance text): clicking again without a new message returns the same suggestions and is not metered.
+
+### Voice capability
+`GET /communications/channels/{channel}/capabilities` returns `canSendVoice = false` when the server has no ffmpeg (Telegram/WhatsApp voice needs OGG/Opus). Hide the microphone then; a voice send would answer 422 `voice_transcoder_unavailable`.
+
+### Other
+Built-in stickers are now pre-rendered static WebP files shipped with the server (same ids, URLs and behaviour; nothing changes for the client).
+
+| code | status | meaning |
+|---|---|---|
+| `conversation_read_only` | 422 | the thread has no chat/recipient to send to (see `readOnlyReason` on the conversation) |
+| `voice_transcoder_unavailable` | 422 | server cannot convert the voice note (no ffmpeg) |
+
+### Migrations
+No new migration in this round. **Pending on the dev database** (apply together, in order): `AddGroupedChatNotifications` (adds `notifications.avatarStorageKey` etc.; without it every `/notifications` call fails).

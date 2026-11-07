@@ -38703,6 +38703,11 @@
           "message": { },
           "error": {
             "type": "string"
+          },
+          "retryAfter": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -40136,6 +40141,13 @@
             "format": "date-time"
           },
           "folder": {
+            "type": "string",
+            "nullable": true
+          },
+          "canSend": {
+            "type": "boolean"
+          },
+          "readOnlyReason": {
             "type": "string",
             "nullable": true
           }
