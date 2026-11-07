@@ -224,6 +224,32 @@ public class CallTests
     }
 
     [Fact]
+    public async Task History_AllCompany_ListsCallsOfOthersToo_ButDefaultStaysParticipantOnly()
+    {
+        using var f = new Fixture();
+        var call = await f.Calls.InviteAsync(f.As(f.Bob, "bob-1"), f.Cid.Id, false);
+        await f.Calls.EndAsync(f.As(f.Bob, "bob-1"), call.CallId!);
+        var history = new CallHistoryService(f.Db.Context, new ConfigurationBuilder().Build());
+
+        var annOwn = await history.ListAsync(f.Company.Id, f.Ann.Id, null, null, 50);
+        var annAll = await history.ListAsync(f.Company.Id, f.Ann.Id, null, null, 50, default, allCompany: true);
+
+        Assert.Empty(annOwn.Items);
+        var row = Assert.Single(annAll.Items);
+        Assert.Equal((f.Bob.Id, f.Cid.Id), (row.CallerUserId, row.CalleeUserId));
+        Assert.Equal(("Outgoing", "Cid"), (row.Direction, row.OtherUserName));
+    }
+
+    // The permission filter fails closed on an action without [RequireModule]; this once locked every role out of /calls.
+    [Fact]
+    public void CallsController_DeclaresItsModule_SoThePermissionFilterDoesNotDenyEveryone()
+    {
+        var module = typeof(BusinessOS.WebApi.Controllers.CallsController)
+            .GetCustomAttributes(typeof(BusinessOS.WebApi.Authorization.RequireModuleAttribute), true);
+        Assert.NotEmpty(module);
+    }
+
+    [Fact]
     public void IceServers_StunOnlyWithoutASecret_ElseTimeLimitedTurnCredentialsPerCoturnRestAuth()
     {
         var plain = new CallHistoryService(null!, new ConfigurationBuilder().Build()).GetIceServers("u1");

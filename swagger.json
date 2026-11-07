@@ -5736,6 +5736,14 @@
               "format": "int32",
               "default": 50
             }
+          },
+          {
+            "name": "all",
+            "in": "query",
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
           }
         ],
         "responses": {
@@ -39166,6 +39174,12 @@
           "endReason": {
             "type": "string",
             "nullable": true
+          },
+          "callerUserId": {
+            "type": "string"
+          },
+          "calleeUserId": {
+            "type": "string"
           }
         },
         "additionalProperties": false

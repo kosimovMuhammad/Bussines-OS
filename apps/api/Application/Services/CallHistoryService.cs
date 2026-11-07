@@ -11,7 +11,8 @@ namespace BusinessOS.Application.Services;
 // NoAnswer (outgoing, nobody picked up) | Rejected | Busy.
 public record CallLogDto(
     string Id, string Direction, string OtherUserId, string OtherUserName, bool Video, string Outcome,
-    DateTime StartedAt, DateTime? AnsweredAt, DateTime? EndedAt, int? DurationSec, string? EndReason);
+    DateTime StartedAt, DateTime? AnsweredAt, DateTime? EndedAt, int? DurationSec, string? EndReason,
+    string CallerUserId = "", string CalleeUserId = "");
 
 public record CallHistoryPageDto(IReadOnlyList<CallLogDto> Items, string? NextBefore, bool HasMore);
 
@@ -21,7 +22,7 @@ public record IceServersDto(IReadOnlyList<IceServerDto> IceServers, int TtlSecon
 
 public interface ICallHistoryService
 {
-    Task<CallHistoryPageDto> ListAsync(string companyId, string userId, string? withUserId, string? before, int limit, CancellationToken cancellationToken = default);
+    Task<CallHistoryPageDto> ListAsync(string companyId, string userId, string? withUserId, string? before, int limit, CancellationToken cancellationToken = default, bool allCompany = false);
     IceServersDto GetIceServers(string userId);
 }
 
@@ -29,10 +30,11 @@ public class CallHistoryService(IAppDbContext db, IConfiguration configuration) 
 {
     public const int TtlSeconds = 3600;
 
-    public async Task<CallHistoryPageDto> ListAsync(string companyId, string userId, string? withUserId, string? before, int limit, CancellationToken cancellationToken = default)
+    public async Task<CallHistoryPageDto> ListAsync(string companyId, string userId, string? withUserId, string? before, int limit, CancellationToken cancellationToken = default, bool allCompany = false)
     {
         limit = Math.Clamp(limit <= 0 ? 50 : limit, 1, 100);
-        var query = db.CallLogs.Where(c => c.CompanyId == companyId && (c.CallerUserId == userId || c.CalleeUserId == userId));
+        // allCompany (Owner/Admin, checked by the caller): every call of the company; otherwise only the caller's own calls.
+        var query = db.CallLogs.Where(c => c.CompanyId == companyId && (allCompany || c.CallerUserId == userId || c.CalleeUserId == userId));
         if (!string.IsNullOrWhiteSpace(withUserId))
         {
             query = query.Where(c => c.CallerUserId == withUserId || c.CalleeUserId == withUserId);
@@ -57,7 +59,8 @@ public class CallHistoryService(IAppDbContext db, IConfiguration configuration) 
 
         var items = rows.Select(c =>
         {
-            var outgoing = c.CallerUserId == userId;
+            // A call the viewer is not part of (Owner/Admin, allCompany) reads from the caller's side.
+            var outgoing = c.CalleeUserId != userId;
             var other = outgoing ? c.CalleeUser : c.CallerUser;
             var outcome = c.Status switch
             {
@@ -66,7 +69,7 @@ public class CallHistoryService(IAppDbContext db, IConfiguration configuration) 
                 CallStatus.Busy => "Busy",
                 _ => outgoing ? "NoAnswer" : "Missed",
             };
-            return new CallLogDto(c.Id, outgoing ? "Outgoing" : "Incoming", other.Id, other.Name, c.IsVideo, outcome, c.StartedAt, c.AnsweredAt, c.EndedAt, c.DurationSec, c.EndReason);
+            return new CallLogDto(c.Id, outgoing ? "Outgoing" : "Incoming", other.Id, other.Name, c.IsVideo, outcome, c.StartedAt, c.AnsweredAt, c.EndedAt, c.DurationSec, c.EndReason, c.CallerUserId, c.CalleeUserId);
         }).ToList();
         return new CallHistoryPageDto(items, hasMore && items.Count > 0 ? items[^1].Id : null, hasMore);
     }
