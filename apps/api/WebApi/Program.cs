@@ -132,6 +132,12 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
+// Dev-only maintenance command (rejected outside Development inside RunAsync): seeds the E2E test users and exits.
+if (BusinessOS.WebApi.Seeding.E2eSeedCommand.IsRequested(args))
+{
+    return await BusinessOS.WebApi.Seeding.E2eSeedCommand.RunAsync(app, args);
+}
+
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 app.UseSwagger();
@@ -177,6 +183,7 @@ if (devLogPath is not null)
 }
 
 app.Run();
+return 0;
 
 static void ValidateRequiredConfiguration(IConfiguration configuration)
 {
