@@ -223,7 +223,7 @@ public class ConversationsService(
     private sealed record Anchor(DateTime Timestamp, string Id);
 
     private static IQueryable<Communication> WithDetails(IQueryable<Communication> q) =>
-        q.Include(m => m.Attachments).Include(m => m.Reactions).Include(m => m.SenderUser);
+        q.Include(m => m.Attachments).Include(m => m.Reactions).Include(m => m.SenderUser).AsSplitQuery();
 
     private async Task<Anchor> AnchorAsync(string companyId, string conversationId, string messageId, string parameter, CancellationToken cancellationToken) =>
         await db.Communications

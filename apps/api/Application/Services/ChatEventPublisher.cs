@@ -34,6 +34,7 @@ public class ChatEventPublisher(IAppDbContext db, IFileStorageService storage, I
         {
             var message = await db.Communications.IgnoreQueryFilters().AsNoTracking()
                 .Include(m => m.Attachments).Include(m => m.Reactions).Include(m => m.SenderUser)
+                .AsSplitQuery()
                 .FirstOrDefaultAsync(m => m.Id == messageId && m.CompanyId == companyId, cancellationToken);
             if (message?.ConversationId is null)
             {

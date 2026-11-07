@@ -23,6 +23,6 @@ public class PresenceController(IPresenceService presence, ICurrentUserContext c
     [HttpGet("users/{id}")]
     [ProducesResponseType<UserPresenceDto>(StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status404NotFound)]
-    public async Task<IActionResult> User(string id, CancellationToken ct) =>
+    public async Task<IActionResult> GetUser(string id, CancellationToken ct) =>
         Ok(await presence.GetUserAsync(currentUser.CompanyId!, id, ct));
 }

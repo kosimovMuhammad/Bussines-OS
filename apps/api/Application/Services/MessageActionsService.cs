@@ -417,6 +417,7 @@ public class MessageActionsService(
     {
         var conversation = await RequireConversationAsync(actor, conversationId, cancellationToken);
         var rows = await db.Communications.Include(m => m.Attachments).Include(m => m.Reactions).Include(m => m.SenderUser)
+            .AsSplitQuery()
             .Where(m => m.ConversationId == conversation.Id && m.CompanyId == actor.CompanyId && m.IsPinned && m.DeletedAt == null
                 && !db.MessageHiddenForUsers.Any(h => h.CommunicationId == m.Id && h.UserId == actor.UserId))
             .OrderByDescending(m => m.PinnedAt).ToListAsync(cancellationToken);
@@ -627,6 +628,7 @@ public class MessageActionsService(
     private async Task<(Communication Message, Conversation Conversation)> LoadAsync(ChatActor actor, string messageId, CancellationToken cancellationToken)
     {
         var message = await db.Communications.Include(m => m.Attachments).Include(m => m.Reactions).Include(m => m.SenderUser)
+            .AsSplitQuery()
             .FirstOrDefaultAsync(m => m.Id == messageId && m.CompanyId == actor.CompanyId, cancellationToken)
             ?? throw new NotFoundException("Message not found");
         var conversation = await RequireConversationAsync(actor, message.ConversationId ?? string.Empty, cancellationToken);

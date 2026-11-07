@@ -162,6 +162,7 @@ public class WorkflowService(IAppDbContext db, ILimitEnforcementService limitEnf
             .Include(w => w.Trigger)
             .Include(w => w.ConditionGroups).ThenInclude(g => g.Conditions)
             .Include(w => w.Actions)
+            .AsSplitQuery()
             .SingleOrDefaultAsync(w => w.Id == id, cancellationToken);
 
     private static WorkflowTrigger BuildTrigger(string companyId, string workflowId, CreateWorkflowTriggerRequest request) => new()

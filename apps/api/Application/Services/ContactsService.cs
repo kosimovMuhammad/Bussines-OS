@@ -62,6 +62,7 @@ public class ContactsService(IAppDbContext db, INotificationService notification
             .Include(c => c.Deals)
             .Include(c => c.Tasks)
             .Include(c => c.Communications).ThenInclude(cm => cm.AiSummary)
+            .AsSplitQuery()
             .SingleOrDefaultAsync(c => c.Id == id, cancellationToken)
             ?? throw new NotFoundException("Contact not found");
 

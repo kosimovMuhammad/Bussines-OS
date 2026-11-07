@@ -292,7 +292,7 @@ public class TelegramService(
         var text = edited.Text ?? edited.Caption;
         var conversation = await FindConversationAsync(account, edited.Chat.Id, cancellationToken);
         var message = conversation is null || text is null ? null : await FindMessageAsync(conversation, edited.MessageId, cancellationToken);
-        if (conversation is null || message is null || message.DeletedAt is not null || message.Content == text)
+        if (conversation is null || message is null || text is null || message.DeletedAt is not null || message.Content == text)
         {
             return true;
         }
