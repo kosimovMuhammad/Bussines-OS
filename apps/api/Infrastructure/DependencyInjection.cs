@@ -93,7 +93,7 @@ public static class DependencyInjection
         services.AddSingleton<IEmailInboxClient, BusinessOS.Infrastructure.Email.OutlookInboxClient>();
         services.AddSingleton<ISmsProviderClient, BusinessOS.Infrastructure.Sms.OsonSmsClient>();
         services.AddSingleton<ISmsProviderClient, BusinessOS.Infrastructure.Sms.SmsToClient>();
-        services.AddSingleton<IStickerImageFactory, BusinessOS.Infrastructure.Stickers.StickerArtist>();
+        services.AddSingleton<IStickerImageFactory, BusinessOS.Infrastructure.Stickers.EmbeddedStickerImages>();
         services.Configure<WhatsAppPlatformOptions>(options =>
         {
             options.PhoneNumberId = configuration["WHATSAPP_PHONE_NUMBER_ID"] ?? string.Empty;

@@ -7,7 +7,7 @@ public record StickerDefinition(string Id, string Pack, string Emoji, string Nam
 
 public record StickerPackDefinition(string Id, string Name, IReadOnlyList<StickerDefinition> Stickers);
 
-// Our own built-in stickers: static 512x512 WebP drawn by the server (Infrastructure.Stickers.StickerArtist) and seeded into
+// Our own built-in stickers: static 512x512 WebP pre-rendered files committed in Infrastructure/Stickers/Assets and seeded into
 // storage at startup, so the chat's sticker picker works without third-party packs. Telegram and WhatsApp both accept static
 // WebP stickers of this size (<= 100 KB); Instagram has no sticker API (only the heart) and refuses them (422).
 public static class StickerCatalog
@@ -45,7 +45,7 @@ public record StickerDto(string Id, string Pack, string Emoji, string Name, stri
 
 public record StickerPackDto(string Id, string Name, IReadOnlyList<StickerDto> Stickers);
 
-// Renders a catalog sticker to WebP bytes (implemented with ImageSharp in Infrastructure).
+// Returns the pre-rendered WebP bytes of a catalog sticker (embedded files in Infrastructure).
 public interface IStickerImageFactory
 {
     byte[] RenderWebp(StickerDefinition sticker);

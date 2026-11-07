@@ -13,27 +13,22 @@ namespace BusinessOS.Tests.Unit;
 public class StickerTests
 {
     [Fact]
-    public void EveryCatalogSticker_RendersAValidSmallWebp_Of512x512()
+    public void EveryCatalogSticker_HasAnEmbeddedValidSmallWebp_Of512x512()
     {
-        var artist = new StickerArtist();
+        var images = new EmbeddedStickerImages();
 
         foreach (var sticker in StickerCatalog.Packs.SelectMany(p => p.Stickers))
         {
-            var bytes = artist.RenderWebp(sticker);
+            var bytes = images.RenderWebp(sticker);
 
             Assert.True(bytes.Length is > 100 and < 100 * 1024, $"{sticker.Id} is {bytes.Length} bytes");
             Assert.Equal("RIFF", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
             Assert.Equal("WEBP", System.Text.Encoding.ASCII.GetString(bytes, 8, 4));
-            // Optional eyeballing: BOS_STICKER_DUMP=<dir> writes PNG copies of every sticker.
-            if (Environment.GetEnvironmentVariable("BOS_STICKER_DUMP") is { Length: > 0 } dump)
-            {
-                Directory.CreateDirectory(dump);
-                using var preview = SixLabors.ImageSharp.Image.Load(bytes);
-                SixLabors.ImageSharp.ImageExtensions.SaveAsPng(preview, Path.Combine(dump, sticker.Id + ".png"));
-            }
-
-            using var image = SixLabors.ImageSharp.Image.Load(bytes);
-            Assert.Equal((512, 512), (image.Width, image.Height));
+            // Lossless WebP: 'VP8L' chunk, signature 0x2F, then 14-bit (width-1) and 14-bit (height-1).
+            Assert.Equal("VP8L", System.Text.Encoding.ASCII.GetString(bytes, 12, 4));
+            Assert.Equal(0x2F, bytes[20]);
+            var bits = BitConverter.ToUInt32(bytes, 21);
+            Assert.Equal((512, 512), (((int)(bits & 0x3FFF)) + 1, ((int)((bits >> 14) & 0x3FFF)) + 1));
         }
     }
 
@@ -41,7 +36,7 @@ public class StickerTests
     public async Task Seed_WritesMissingStickersOnce_AndPacksExposeSignedUrls()
     {
         var storage = new FakeFileStorageService();
-        var service = new StickersService(storage, new StickerArtist());
+        var service = new StickersService(storage, new EmbeddedStickerImages());
         var total = StickerCatalog.Packs.Sum(p => p.Stickers.Count);
 
         var first = await service.SeedAsync();
@@ -70,7 +65,7 @@ public class StickerTests
         db.Add(new Communication { CompanyId = company.Id, ContactId = contact.Id, ConversationId = waConv.Id, Channel = CommunicationChannel.Whatsapp, Direction = CommunicationDirection.Inbound, Content = "hi", ProviderMessageId = "w1" });
         var igConv = db.Add(new Conversation { CompanyId = company.Id, ContactId = contact.Id, Channel = CommunicationChannel.Instagram, ChannelAccountId = ig.Id, ExternalThreadId = "igsid" });
         var storage = new FakeFileStorageService();
-        await new StickersService(storage, new StickerArtist()).SeedAsync();
+        await new StickersService(storage, new EmbeddedStickerImages()).SeedAsync();
         var telegram = new FakeTelegramApiClient { UniqueIds = true };
         var whatsApp = new FakeWhatsAppClient { UniqueIds = true };
         var transcoder = new FakeAudioTranscoder();
