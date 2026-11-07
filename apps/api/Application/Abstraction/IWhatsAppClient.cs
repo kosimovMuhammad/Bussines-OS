@@ -62,7 +62,11 @@ public interface IWhatsAppClient
     Task<string?> SendReactionAsync(string phoneNumberId, string accessToken, string to, string messageId, string? emoji, CancellationToken cancellationToken = default);
 
     // Approved template message - the only kind allowed outside the 24h customer service window.
-    Task<string?> SendTemplateMessageAsync(string phoneNumberId, string accessToken, string to, string templateName, string languageCode, CancellationToken cancellationToken = default);
+    // components carries the template variables / media header (null = a template without variables).
+    Task<string?> SendTemplateMessageAsync(string phoneNumberId, string accessToken, string to, string templateName, string languageCode, IReadOnlyList<WhatsAppTemplateComponent>? components = null, CancellationToken cancellationToken = default);
+
+    // GET /{waba}/message_templates (all pages, capped). Status filtering is left to the caller.
+    Task<IReadOnlyList<WhatsAppTemplateInfo>> GetMessageTemplatesAsync(string accessToken, string wabaId, CancellationToken cancellationToken = default);
 
     // Uploads the file to Meta (POST /{phone-number-id}/media) and sends it. type: image | video | document | audio | sticker;
     // isVoice sends audio as a voice note (OGG/Opus required). caption applies to image/video/document only.

@@ -463,14 +463,109 @@ public class MetaWhatsAppClient(
             reaction = new { message_id = messageId, emoji = emoji ?? string.Empty },
         }, cancellationToken);
 
-    public Task<string?> SendTemplateMessageAsync(string phoneNumberId, string accessToken, string to, string templateName, string languageCode, CancellationToken cancellationToken = default) =>
-        SendAsync(WhatsAppSenderMode.Tenant, accessToken, phoneNumberId, ApiVersion, new
+    public Task<string?> SendTemplateMessageAsync(string phoneNumberId, string accessToken, string to, string templateName, string languageCode, IReadOnlyList<WhatsAppTemplateComponent>? components = null, CancellationToken cancellationToken = default)
+    {
+        var template = new Dictionary<string, object?> { ["name"] = templateName, ["language"] = new { code = languageCode } };
+        if (components is { Count: > 0 })
+        {
+            template["components"] = components.Select(c => new
+            {
+                type = c.Type,
+                parameters = c.Parameters.Select(BuildTemplateParameter).ToList(),
+            }).ToList();
+        }
+
+        return SendAsync(WhatsAppSenderMode.Tenant, accessToken, phoneNumberId, ApiVersion, new
         {
             messaging_product = "whatsapp",
             to,
             type = "template",
-            template = new { name = templateName, language = new { code = languageCode } },
+            template,
         }, cancellationToken);
+    }
+
+    public static Dictionary<string, object?> BuildTemplateParameter(WhatsAppTemplateParameter p)
+    {
+        var json = new Dictionary<string, object?> { ["type"] = p.Type };
+        if (p.Type == "text")
+        {
+            json["text"] = p.Value;
+            if (!string.IsNullOrEmpty(p.Name))
+            {
+                json["parameter_name"] = p.Name;
+            }
+        }
+        else
+        {
+            json[p.Type] = new { link = p.Value };
+        }
+
+        return json;
+    }
+
+    public async Task<IReadOnlyList<WhatsAppTemplateInfo>> GetMessageTemplatesAsync(string accessToken, string wabaId, CancellationToken cancellationToken = default)
+    {
+        var result = new List<WhatsAppTemplateInfo>();
+        string? after = null;
+        for (var page = 0; page < 5; page++)
+        {
+            var path = $"{wabaId}/message_templates?fields=name,language,category,status,components&limit=100" + (after is null ? "" : $"&after={Uri.EscapeDataString(after)}");
+            var body = await GraphAsync(HttpMethod.Get, path, accessToken, null, "GetMessageTemplates", cancellationToken);
+            try
+            {
+                using var doc = JsonDocument.Parse(body);
+                if (doc.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Array)
+                {
+                    result.AddRange(data.EnumerateArray().Select(ParseTemplate).Where(t => t is not null).Select(t => t!));
+                }
+
+                after = doc.RootElement.TryGetProperty("paging", out var paging) && paging.TryGetProperty("next", out _)
+                    && paging.TryGetProperty("cursors", out var cursors) ? ReadString(cursors, "after") : null;
+            }
+            catch (JsonException)
+            {
+                throw new ExternalServiceException("WhatsApp API returned an unexpected message_templates response");
+            }
+
+            if (after is null)
+            {
+                break;
+            }
+        }
+
+        return result;
+    }
+
+    public static WhatsAppTemplateInfo? ParseTemplate(JsonElement t)
+    {
+        var name = ReadString(t, "name");
+        var language = ReadString(t, "language");
+        if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(language))
+        {
+            return null;
+        }
+
+        string? headerFormat = null, headerText = null, footer = null;
+        var bodyText = string.Empty;
+        var buttons = new List<WhatsAppTemplateButtonInfo>();
+        if (t.TryGetProperty("components", out var comps) && comps.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var c in comps.EnumerateArray())
+            {
+                switch (ReadString(c, "type")?.ToUpperInvariant())
+                {
+                    case "HEADER": headerFormat = ReadString(c, "format"); headerText = ReadString(c, "text"); break;
+                    case "BODY": bodyText = ReadString(c, "text") ?? string.Empty; break;
+                    case "FOOTER": footer = ReadString(c, "text"); break;
+                    case "BUTTONS" when c.TryGetProperty("buttons", out var bs) && bs.ValueKind == JsonValueKind.Array:
+                        buttons.AddRange(bs.EnumerateArray().Select(b => new WhatsAppTemplateButtonInfo(ReadString(b, "type") ?? "", ReadString(b, "text"), ReadString(b, "url"))));
+                        break;
+                }
+            }
+        }
+
+        return new WhatsAppTemplateInfo(name, language, ReadString(t, "category") ?? "", ReadString(t, "status") ?? "", headerFormat, headerText, bodyText, footer, buttons);
+    }
 
     public Task<string?> SendPlatformTextMessageAsync(string to, string message, CancellationToken cancellationToken = default)
     {

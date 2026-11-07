@@ -17,7 +17,8 @@ public record OutboundMessage(
     string? WhatsAppTemplateName = null,
     string? WhatsAppTemplateLanguage = null,
     string? EmailSubject = null,
-    OutboundAttachment? Attachment = null);
+    OutboundAttachment? Attachment = null,
+    IReadOnlyList<ViewModels.WhatsApp.WhatsAppTemplateComponent>? WhatsAppTemplateComponents = null);
 
 // Every provider call the chat needs, behind one seam. The domain services (MessageActionsService, ...) never
 // talk to Telegram/Meta/Gmail directly; they ask the gateway, which resolves the right connected account for
@@ -81,7 +82,7 @@ public class ChannelGateway(
                 var token = tokenCipher.Decrypt(account.EncryptedAccessToken);
                 if (message.WhatsAppTemplateName is not null)
                 {
-                    return await whatsApp.SendTemplateMessageAsync(account.PhoneNumberId, token, to, message.WhatsAppTemplateName, message.WhatsAppTemplateLanguage ?? "en", cancellationToken);
+                    return await whatsApp.SendTemplateMessageAsync(account.PhoneNumberId, token, to, message.WhatsAppTemplateName, message.WhatsAppTemplateLanguage ?? "en", message.WhatsAppTemplateComponents, cancellationToken);
                 }
 
                 return message.ReplyToProviderMessageId is { } replyTo

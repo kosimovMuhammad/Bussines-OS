@@ -338,8 +338,19 @@ public class FakeWhatsAppClient : IWhatsAppClient
         return NextSendException is not null ? throw NextSendException : Task.FromResult(NextId());
     }
 
-    public Task<string?> SendTemplateMessageAsync(string phoneNumberId, string accessToken, string to, string templateName, string languageCode, CancellationToken cancellationToken = default)
+    public List<WhatsAppTemplateInfo> Templates { get; } = [];
+    public int TemplateListCalls { get; private set; }
+    public List<IReadOnlyList<WhatsAppTemplateComponent>?> SentTemplateComponents { get; } = [];
+
+    public Task<IReadOnlyList<WhatsAppTemplateInfo>> GetMessageTemplatesAsync(string accessToken, string wabaId, CancellationToken cancellationToken = default)
     {
+        TemplateListCalls++;
+        return Task.FromResult<IReadOnlyList<WhatsAppTemplateInfo>>(Templates.ToList());
+    }
+
+    public Task<string?> SendTemplateMessageAsync(string phoneNumberId, string accessToken, string to, string templateName, string languageCode, IReadOnlyList<WhatsAppTemplateComponent>? components = null, CancellationToken cancellationToken = default)
+    {
+        SentTemplateComponents.Add(components);
         SentTenantTemplates.Add((to, templateName, languageCode));
         return NextSendException is not null ? throw NextSendException : Task.FromResult(NextId());
     }

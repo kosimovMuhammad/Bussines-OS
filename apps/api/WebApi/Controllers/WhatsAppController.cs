@@ -16,6 +16,7 @@ namespace BusinessOS.WebApi.Controllers;
 [RequireModule(ModuleName.WhatsApp)]
 public class WhatsAppController(
     IWhatsAppService whatsAppService,
+    IWhatsAppTemplateService templates,
     ICurrentUserContext currentUser,
     IWhatsAppOnboardingService onboardingService,
     IValidator<CompleteWhatsAppEmbeddedSignupRequest> completeValidator,
@@ -27,6 +28,13 @@ public class WhatsAppController(
     [HttpGet("accounts")]
     public async Task<IActionResult> ListAccounts(CancellationToken ct) =>
         Ok(await whatsAppService.ListAccountsAsync(currentUser.CompanyId!, ct));
+
+    // APPROVED message templates of the connected WABA (from Meta, cached ~5 min). accountId optional (default: newest active).
+    // Send one with POST /conversations/{id}/messages { whatsAppTemplate: { name, languageCode, variables, ... } }.
+    [HttpGet("templates")]
+    [ProducesResponseType<IReadOnlyList<WhatsAppTemplateDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListTemplates([FromQuery] string? accountId, CancellationToken ct) =>
+        Ok(await templates.ListAsync(currentUser.CompanyId!, accountId, ct));
 
     // There is deliberately no POST/PATCH on /accounts: accounts are created only by Meta
     // Embedded Signup (below) - users never type a phone_number_id, WABA id or token.

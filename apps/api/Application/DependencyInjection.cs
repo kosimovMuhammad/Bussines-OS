@@ -30,6 +30,8 @@ public static class DependencyInjection
         services.AddScoped<ISmsService, SmsService>();
         services.AddScoped<IEmailSyncService, EmailSyncService>();
         services.AddScoped<IConversationAccess, ConversationAccess>();
+        services.AddSingleton<WhatsAppTemplateCache>();
+        services.AddScoped<IWhatsAppTemplateService, WhatsAppTemplateService>();
         services.AddSingleton<IPresenceTracker, PresenceTracker>();
         services.AddScoped<IPresenceService, PresenceService>();
         services.AddSingleton<ICallService, CallService>();

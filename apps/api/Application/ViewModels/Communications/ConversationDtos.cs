@@ -142,7 +142,12 @@ public record SendMessageRequest(
     WhatsAppTemplateRef? WhatsAppTemplate = null,
     string? StickerId = null);   // a built-in sticker (GET /stickers/packs)
 
-public record WhatsAppTemplateRef(string Name, string LanguageCode);
+// Variables = BODY values in the order of GET /whatsapp/templates `variables`; HeaderVariables = TEXT header values;
+// HeaderMediaUrl = public https URL for an IMAGE/VIDEO/DOCUMENT header. Omit all three for a template without variables.
+public record WhatsAppTemplateRef(string Name, string LanguageCode, IReadOnlyList<string>? Variables = null, IReadOnlyList<string>? HeaderVariables = null, string? HeaderMediaUrl = null)
+{
+    public bool HasParameters => Variables is { Count: > 0 } || HeaderVariables is { Count: > 0 } || !string.IsNullOrWhiteSpace(HeaderMediaUrl);
+}
 
 // synced = the provider accepted the change; not_supported = this channel's API cannot do it (the CRM change
 // still applied); failed = the provider call failed (Code says why, the CRM change still applied);
@@ -185,6 +190,13 @@ public class SendMessageRequestValidator : AbstractValidator<SendMessageRequest>
         RuleFor(x => x).Must(x => !string.IsNullOrWhiteSpace(x.Text) || !string.IsNullOrWhiteSpace(x.TemplateId) || x.AttachmentIds is { Count: > 0 } || x.WhatsAppTemplate is not null || !string.IsNullOrWhiteSpace(x.StickerId))
             .WithMessage("Message is empty");
         RuleFor(x => x.Text).MaximumLength(10000);
+        When(x => x.WhatsAppTemplate is not null, () =>
+        {
+            RuleFor(x => x.WhatsAppTemplate!.Name).NotEmpty().MaximumLength(512);
+            RuleFor(x => x.WhatsAppTemplate!.LanguageCode).NotEmpty().MaximumLength(16);
+            RuleFor(x => x.WhatsAppTemplate!.Variables).Must(v => v is null || (v.Count <= 30 && v.All(s => s.Length <= 1024))).WithMessage("Too many or too long template variables");
+            RuleFor(x => x.WhatsAppTemplate!.HeaderVariables).Must(v => v is null || (v.Count <= 5 && v.All(s => s.Length <= 1024))).WithMessage("Too many or too long template header variables");
+        });
     }
 }
 

@@ -48,7 +48,8 @@ public class MessageActionsService(
     IMessageAttachmentService attachments,
     IRealtimeNotifier notifier,
     IAuditLogService auditLog,
-    ILogger<MessageActionsService> logger) : IMessageActionsService
+    ILogger<MessageActionsService> logger,
+    IWhatsAppTemplateService? whatsAppTemplates = null) : IMessageActionsService
 {
     private static readonly TimeSpan WhatsAppWindow = TimeSpan.FromHours(24);
 
@@ -155,6 +156,16 @@ public class MessageActionsService(
             throw new ChannelFeatureNotSupportedException(conversation.Channel.ToString(), "whatsapp_template");
         }
 
+        ResolvedWhatsAppTemplate? resolvedTemplate = null;
+        if (request.WhatsAppTemplate is { HasParameters: true } templateRef && whatsAppTemplates is not null)
+        {
+            resolvedTemplate = await whatsAppTemplates.ResolveAsync(actor.CompanyId, conversation.ChannelAccountId, templateRef, cancellationToken);
+            if (string.IsNullOrWhiteSpace(text))
+            {
+                text = resolvedTemplate.RenderedText;
+            }
+        }
+
         var buttonRows = request.Buttons?.Select(r => (IReadOnlyList<TelegramButton>)r.Select(b => new TelegramButton(b.Text, b.Url, b.CallbackData)).ToList()).ToList();
         var communication = new Communication
         {
@@ -188,7 +199,8 @@ public class MessageActionsService(
             communication.ProviderMessageId = await gateway.SendAsync(conversation, contact, new OutboundMessage(
                 text, replyTo?.ProviderMessageId, buttonRows,
                 request.WhatsAppTemplate?.Name, request.WhatsAppTemplate?.LanguageCode, request.Subject,
-                outgoing.Count == 0 ? null : new OutboundAttachment(outgoing[0].Type, outgoing[0].StorageKey, outgoing[0].MimeType, outgoing[0].FileName ?? "file", outgoing[0].DurationSec)),
+                outgoing.Count == 0 ? null : new OutboundAttachment(outgoing[0].Type, outgoing[0].StorageKey, outgoing[0].MimeType, outgoing[0].FileName ?? "file", outgoing[0].DurationSec),
+                resolvedTemplate?.Components),
                 cancellationToken);
             communication.Status = CommunicationStatus.Sent;
             db.PendingAttachments.RemoveRange(pendingFiles);
