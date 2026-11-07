@@ -74,6 +74,7 @@ public class MessageActionsService(
 
         var caps = ChannelCapabilities.For(conversation.Channel);
         var contact = await LoadContactAsync(conversation, cancellationToken);
+        await ConversationSendability.EnsureSendableAsync(db, conversation, contact, cancellationToken);
 
         // Files prepared via /files/presign (purpose=message-attachment) or, when forwarding, the original's file.
         var pendingFiles = request.AttachmentIds is { Count: > 0 }

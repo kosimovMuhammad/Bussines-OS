@@ -122,6 +122,7 @@ public static class DependencyInjection
         services.AddHostedService<ProfileRefreshHostedService>();
         services.AddHostedService<EmailSyncHostedService>();
         services.AddHostedService<StickerSeedHostedService>();
+        services.AddHostedService<ConversationLinkRepairHostedService>();
         services.AddHostedService<WhatsAppTokenRefreshHostedService>();
         services.AddHostedService<SubscriptionInvoicingHostedService>();
         services.AddHostedService<TaskDueNotificationHostedService>();

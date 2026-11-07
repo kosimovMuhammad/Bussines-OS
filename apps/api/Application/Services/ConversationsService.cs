@@ -486,6 +486,7 @@ public class ConversationsService(
                 .Select(m => new { m.Id, m.Direction, m.Status, m.DeletedAt }).ToListAsync(cancellationToken))
             .ToDictionary(x => x.Id);
 
+        var readOnly = await ConversationSendability.ReadOnlyReasonsAsync(db, companyId, rows, cancellationToken);
         return rows.Select(c =>
         {
             lastMessages.TryGetValue(c.LastMessageId ?? string.Empty, out var last);
@@ -498,7 +499,7 @@ public class ConversationsService(
                 last?.Direction.ToString(), last?.Status.ToString(),
                 hasInbound ? inboundAt : null,
                 unread.GetValueOrDefault(c.Id), c.IsArchived, c.IsBlocked, c.AssignedUserId, c.AssignedUser?.Name,
-                windowExpires, c.CreatedAt);
+                windowExpires, c.CreatedAt, null, !readOnly.ContainsKey(c.Id), readOnly.GetValueOrDefault(c.Id));
         }).ToList();
     }
 

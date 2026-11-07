@@ -112,7 +112,7 @@ public class ChannelGateway(
                 }
 
                 var to = contact?.Email ?? (conversation.ExternalThreadId.Contains('@') ? conversation.ExternalThreadId : null)
-                    ?? throw new BadRequestException("This conversation has no email address to send to");
+                    ?? throw ConversationSendability.ReadOnly(ConversationSendability.NoEmailAddress);
                 var connection = await db.OAuthConnections.IgnoreQueryFilters()
                         .Where(c => c.CompanyId == conversation.CompanyId && (c.Provider == OAuthProvider.Google || c.Provider == OAuthProvider.Microsoft))
                         .OrderByDescending(c => c.Id == conversation.ChannelAccountId).ThenByDescending(c => c.UpdatedAt)
@@ -145,7 +145,7 @@ public class ChannelGateway(
                 var client = smsClients?.FirstOrDefault(c => c.Provider == account.Provider)
                     ?? throw new ChannelFeatureNotSupportedException("Sms", "provider_" + account.Provider);
                 var phone = conversation.ExternalThreadId.StartsWith("legacy:", StringComparison.Ordinal) ? contact?.Phone : conversation.ExternalThreadId;
-                var to = SmsPhone.Normalize(phone);
+                var to = string.IsNullOrWhiteSpace(phone) ? throw ConversationSendability.ReadOnly(ConversationSendability.NoPhoneNumber) : SmsPhone.Normalize(phone);
                 var credentials = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, string>>(tokenCipher.Decrypt(account.EncryptedCredentials)) ?? [];
                 var publicUrl = configuration?["PUBLIC_URL"]?.TrimEnd('/');
                 var callback = string.IsNullOrEmpty(publicUrl) ? null : $"{publicUrl}/webhooks/sms/{account.WebhookSecret}";
@@ -357,9 +357,9 @@ public class ChannelGateway(
 
     private async Task<(string BotToken, long ChatId)> TelegramTargetAsync(Conversation conversation, CancellationToken cancellationToken)
     {
-        var link = await db.TelegramChatLinks.IgnoreQueryFilters()
-            .FirstOrDefaultAsync(l => l.CompanyId == conversation.CompanyId && l.ConversationId == conversation.Id, cancellationToken);
-        var chatId = link?.ChatId ?? (long.TryParse(conversation.ExternalThreadId, out var parsed) ? parsed : throw new BadRequestException("This conversation has no Telegram chat"));
+        var links = await ConversationSendability.LoadTelegramLinksAsync(db, conversation.CompanyId, conversation.Id, conversation.ContactId, cancellationToken);
+        var link = ConversationSendability.ResolveTelegramLink(conversation, links, out var resolvedChat);
+        var chatId = resolvedChat ?? throw ConversationSendability.ReadOnly(ConversationSendability.NoTelegramChat);
 
         var linkAccountId = link?.TelegramAccountId;
         var account = await db.TelegramAccounts.IgnoreQueryFilters()
@@ -381,7 +381,7 @@ public class ChannelGateway(
         var phone = conversation.ExternalThreadId.StartsWith("legacy:", StringComparison.Ordinal) ? contact?.Phone : conversation.ExternalThreadId;
         if (string.IsNullOrWhiteSpace(phone))
         {
-            throw new BadRequestException("This conversation has no phone number");
+            throw ConversationSendability.ReadOnly(ConversationSendability.NoPhoneNumber);
         }
 
         return (account, WhatsAppPhoneNumberNormalizer.NormalizeForWhatsApp(phone));
@@ -401,7 +401,7 @@ public class ChannelGateway(
             igsid = await db.InstagramConversationLinks.IgnoreQueryFilters()
                 .Where(l => l.CompanyId == conversation.CompanyId && l.ConversationId == conversation.Id)
                 .Select(l => l.InstagramScopedId).FirstOrDefaultAsync(cancellationToken)
-                ?? throw new BadRequestException("This conversation has no Instagram recipient");
+                ?? throw ConversationSendability.ReadOnly(ConversationSendability.NoInstagramRecipient);
         }
 
         return (account, igsid);

@@ -27,6 +27,7 @@ public static class DependencyInjection
         services.AddScoped<IMessageAttachmentService, MessageAttachmentService>();
         services.AddScoped<IInboundMediaStore, InboundMediaStore>();
         services.AddScoped<IStickersService, StickersService>();
+        services.AddScoped<IConversationLinkRepair, ConversationLinkRepair>();
         services.AddScoped<ISmsService, SmsService>();
         services.AddScoped<IEmailSyncService, EmailSyncService>();
         services.AddScoped<IConversationAccess, ConversationAccess>();

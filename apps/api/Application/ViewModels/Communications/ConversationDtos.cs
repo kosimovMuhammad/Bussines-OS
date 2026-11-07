@@ -41,7 +41,11 @@ public record ConversationDto(
     // templates may be sent. Null for other channels, or when the customer never wrote.
     DateTime? WindowExpiresAt,
     DateTime CreatedAt,
-    string? Folder = null);   // always null: Instagram folders are not exposed to our integration
+    string? Folder = null,    // always null: Instagram folders are not exposed to our integration
+    // false = read-only thread (a backfilled legacy conversation with no chat/recipient behind it): sending is refused with a coded 422
+    // (conversation_read_only). ReadOnlyReason: no_telegram_chat | no_phone_number | no_instagram_recipient | no_email_address.
+    bool CanSend = true,
+    string? ReadOnlyReason = null);
 
 public record ConversationPageDto(IReadOnlyList<ConversationDto> Items, string? NextCursor, bool HasMore);
 
