@@ -18,7 +18,7 @@ namespace BusinessOS.Infrastructure.Realtime;
 //
 // Server -> client events (payloads in FRONTEND_HANDOFF.md): newCommunication (legacy), MessageCreated, MessageUpdated,
 // MessageDeleted, ReactionChanged, MessagePinned, ConversationUpdated, UnreadCountsChanged, ContactProfileUpdated,
-// Typing, ReadReceipt.
+// Typing, ReadReceipt, PresenceChanged ({ userId, isOnline, lastSeenAt } for CRM users, to the whole company).
 //
 // Client -> server methods: JoinConversation(id), LeaveConversation(id), Typing(id), MarkRead(id, messageId?), and the call
 // signaling set CallInvite / CallAccept / CallReject / CallBusy / CallEnd / SdpOffer / SdpAnswer / IceCandidate.
@@ -39,7 +39,7 @@ public class MessagingHub(IServiceScopeFactory scopeFactory, ICallService calls,
         }
 
         var (companyId, userId, role, branchId) = identity;
-        presence.Connected(companyId, userId, Context.ConnectionId);
+        var cameOnline = presence.Connected(companyId, userId, Context.ConnectionId);
         await Groups.AddToGroupAsync(Context.ConnectionId, GroupNames.All(companyId));
         await Groups.AddToGroupAsync(Context.ConnectionId, GroupNames.User(companyId, userId));
         if (role == Role.Owner)
@@ -57,6 +57,11 @@ public class MessagingHub(IServiceScopeFactory scopeFactory, ICallService calls,
             await Groups.AddToGroupAsync(Context.ConnectionId, GroupNames.Branch(companyId, branchId));
         }
 
+        if (cameOnline)
+        {
+            await Clients.Group(GroupNames.All(companyId)).SendAsync("PresenceChanged", new PresenceChangedEvent(userId, true, null));
+        }
+
         await base.OnConnectedAsync();
     }
 
@@ -65,11 +70,36 @@ public class MessagingHub(IServiceScopeFactory scopeFactory, ICallService calls,
         var identity = Identify();
         if (identity is not null)
         {
-            presence.Disconnected(identity.CompanyId, identity.UserId, Context.ConnectionId);
+            var wentOffline = presence.Disconnected(identity.CompanyId, identity.UserId, Context.ConnectionId);
+            if (wentOffline)
+            {
+                await AnnounceOfflineAsync(identity);
+            }
+
             await calls.ConnectionLostAsync(identity.CompanyId, identity.UserId, Context.ConnectionId);
         }
 
         await base.OnDisconnectedAsync(exception);
+    }
+
+    // Persists "last seen" and tells the company the user is offline. Best effort: never blocks the disconnect.
+    private async Task AnnounceOfflineAsync(Identity identity)
+    {
+        var seenAt = DateTime.UtcNow;
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            if (scope.ServiceProvider.GetService<IPresenceService>() is { } service)
+            {
+                seenAt = await service.MarkSeenAsync(identity.CompanyId, identity.UserId);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // presence persistence must not break the disconnect
+        }
+
+        await Clients.Group(GroupNames.All(identity.CompanyId)).SendAsync("PresenceChanged", new PresenceChangedEvent(identity.UserId, false, seenAt));
     }
 
     // ------------------------------------------------------------------ internal calls (WebRTC signaling)

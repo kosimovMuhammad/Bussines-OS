@@ -92,6 +92,7 @@ public class MessagingHubTests
         public FakeGroups Groups { get; } = new();
         public FakeClients Clients { get; } = new();
         public FakeRealtimeNotifier Notifier { get; } = new();
+        public PresenceTracker Presence { get; } = new();
         public IServiceProvider Services { get; }
 
         public Fixture()
@@ -107,6 +108,7 @@ public class MessagingHubTests
             var services = new ServiceCollection();
             services.AddSingleton<BusinessOS.Application.Abstraction.IAppDbContext>(Db.Context);
             services.AddScoped<IConversationAccess, ConversationAccess>();
+            services.AddScoped<IPresenceService>(_ => new PresenceService(Db.Context, Presence));
             services.AddScoped<IConversationsService>(_ => new ConversationsService(Db.Context, new FakeFileStorageService(), new SqliteUniqueViolationDetector(), Notifier));
             Services = services.BuildServiceProvider();
         }
@@ -116,7 +118,7 @@ public class MessagingHubTests
             var claims = new List<Claim> { new("companyId", Company.Id), new("sub", user.Id), new("role", user.Role.ToString()) };
             if (branch is not null) claims.Add(new Claim("branchId", branch));
             var context = new FakeContext(connectionId, new ClaimsPrincipal(new ClaimsIdentity(claims, "test")));
-            return new MessagingHub(Services.GetRequiredService<IServiceScopeFactory>(), new NoCalls(), new PresenceTracker()) { Context = context, Groups = Groups, Clients = Clients };
+            return new MessagingHub(Services.GetRequiredService<IServiceScopeFactory>(), new NoCalls(), Presence) { Context = context, Groups = Groups, Clients = Clients };
         }
 
         public Conversation Conv(Contact? contact, string thread = "t")
@@ -259,5 +261,33 @@ public class MessagingHubTests
         Assert.Single(f.Notifier.ConversationEvents, e => e.Name == "ReadReceipt");
         var update = f.Notifier.Events.Single(e => e.Name == "ConversationUpdated");
         Assert.True(Assert.IsType<ConversationUpdateDto>(update.Payload).IsArchived);
+    }
+
+    [Fact]
+    public async Task Presence_FirstConnectionAnnouncesOnline_LastDisconnectPersistsLastSeenAndAnnouncesOffline()
+    {
+        using var f = new Fixture();
+        var tab1 = f.Hub(f.Olga, "tab-1");
+        var tab2 = f.Hub(f.Olga, "tab-2");
+
+        await tab1.OnConnectedAsync();
+        await tab2.OnConnectedAsync();
+        Assert.Single(f.Clients.Sent, s => s.Method == "PresenceChanged");
+        var online = Assert.IsType<PresenceChangedEvent>(f.Clients.Sent.Single(s => s.Method == "PresenceChanged").Arg);
+        Assert.True(online.IsOnline);
+        Assert.Equal(f.Olga.Id, online.UserId);
+        Assert.True(f.Presence.IsOnline(f.Company.Id, f.Olga.Id));
+
+        await tab1.OnDisconnectedAsync(null);
+        Assert.Single(f.Clients.Sent, s => s.Method == "PresenceChanged"); // still has tab 2
+        Assert.Null(f.Db.Context.Users.Single(u => u.Id == f.Olga.Id).LastSeenAt);
+
+        await tab2.OnDisconnectedAsync(null);
+        var events = f.Clients.Sent.Where(s => s.Method == "PresenceChanged").Select(s => (PresenceChangedEvent)s.Arg!).ToList();
+        Assert.Equal(2, events.Count);
+        Assert.False(events[1].IsOnline);
+        Assert.NotNull(events[1].LastSeenAt);
+        Assert.Equal(events[1].LastSeenAt, f.Db.Context.Users.Single(u => u.Id == f.Olga.Id).LastSeenAt);
+        Assert.False(f.Presence.IsOnline(f.Company.Id, f.Olga.Id));
     }
 }

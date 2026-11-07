@@ -20,6 +20,8 @@ public class User : ITenantScoped
     public string? CoverUrl { get; set; }
     public UserStatus Status { get; set; } = UserStatus.Active;
     public DateTime? LastLoginAt { get; set; }
+    // Last time the user had no open SignalR connection left (went offline). Null = never seen online. Drives "last seen".
+    public DateTime? LastSeenAt { get; set; }
 
     // Global-catalog admin (SubscriptionPlan CRUD etc.) - not tenant-facing, no self-service
     // endpoint grants this; it's an internal-ops-only flag set directly in the DB. Distinct

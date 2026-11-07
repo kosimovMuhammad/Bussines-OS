@@ -3874,6 +3874,10 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("lastLoginAt");
 
+                    b.Property<DateTime?>("LastSeenAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("lastSeenAt");
+
                     b.Property<string>("ManagerId")
                         .HasColumnType("text")
                         .HasColumnName("managerId");

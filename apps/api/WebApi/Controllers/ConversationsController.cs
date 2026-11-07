@@ -18,6 +18,7 @@ public class ConversationsController(
     IConversationsService conversations,
     IMessageActionsService actions,
     IConversationContactLinker linker,
+    IPresenceService presence,
     IValidator<LinkConversationContactRequest> linkValidator,
     IValidator<CreateConversationContactRequest> createContactValidator,
     ICurrentUserContext currentUser,
@@ -41,6 +42,14 @@ public class ConversationsController(
     [HttpGet("{id}")]
     public async Task<IActionResult> Get(string id, CancellationToken ct) =>
         Ok(await conversations.GetAsync(currentUser.CompanyId!, currentUser.UserId!, id, ct));
+
+    // Chat header subtitle. Customer presence is not exposed by any channel provider: supported=false, isOnline=false,
+    // lastSeenAt=null (show the channel name); lastActivityAt is the customer's last inbound message.
+    [HttpGet("{id}/presence")]
+    [ProducesResponseType<ConversationPresenceDto>(StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<IActionResult> Presence(string id, CancellationToken ct) =>
+        Ok(await presence.GetConversationAsync(currentUser.CompanyId!, id, ct));
 
     // before = older page, after = newer page, around = window centred on one message (jump to a pinned / replied / searched message).
     [HttpGet("{id}/messages")]

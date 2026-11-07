@@ -16,29 +16,51 @@ public record CallInviteResult(bool Ok, string? CallId, string? Reason, int Time
 // "Is this user connected right now?" - counts SignalR connections per user (updated by the hub).
 public interface IPresenceTracker
 {
-    void Connected(string companyId, string userId, string connectionId);
-    void Disconnected(string companyId, string userId, string connectionId);
+    // True when this was the user's FIRST connection (they just came online).
+    bool Connected(string companyId, string userId, string connectionId);
+    // True when this was the user's LAST connection (they just went offline).
+    bool Disconnected(string companyId, string userId, string connectionId);
     bool IsOnline(string companyId, string userId);
+    IReadOnlySet<string> OnlineUserIds(string companyId);
 }
 
 public class PresenceTracker : IPresenceTracker
 {
     private readonly ConcurrentDictionary<(string, string), ConcurrentDictionary<string, byte>> connections = new();
+    private readonly object gate = new();
 
-    public void Connected(string companyId, string userId, string connectionId) =>
-        connections.GetOrAdd((companyId, userId), _ => new()).TryAdd(connectionId, 0);
-
-    public void Disconnected(string companyId, string userId, string connectionId)
+    public bool Connected(string companyId, string userId, string connectionId)
     {
-        if (connections.TryGetValue((companyId, userId), out var set))
+        lock (gate)
         {
-            set.TryRemove(connectionId, out _);
-            if (set.IsEmpty)
-            {
-                connections.TryRemove((companyId, userId), out _);
-            }
+            var set = connections.GetOrAdd((companyId, userId), _ => new());
+            var first = set.IsEmpty;
+            set.TryAdd(connectionId, 0);
+            return first;
         }
     }
+
+    public bool Disconnected(string companyId, string userId, string connectionId)
+    {
+        lock (gate)
+        {
+            if (!connections.TryGetValue((companyId, userId), out var set) || !set.TryRemove(connectionId, out _))
+            {
+                return false;
+            }
+
+            if (!set.IsEmpty)
+            {
+                return false;
+            }
+
+            connections.TryRemove((companyId, userId), out _);
+            return true;
+        }
+    }
+
+    public IReadOnlySet<string> OnlineUserIds(string companyId) =>
+        connections.Where(kv => kv.Key.Item1 == companyId && !kv.Value.IsEmpty).Select(kv => kv.Key.Item2).ToHashSet();
 
     public bool IsOnline(string companyId, string userId) => connections.TryGetValue((companyId, userId), out var set) && !set.IsEmpty;
 }
