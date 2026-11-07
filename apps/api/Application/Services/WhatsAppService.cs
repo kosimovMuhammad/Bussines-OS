@@ -216,12 +216,7 @@ public class WhatsAppService(
 
         await notifier.NotifyNewCommunicationAsync(account.CompanyId, contact.BranchId, CommunicationDtoMapper.ToDto(communication, contact), cancellationToken);
 
-        if (contact.OwnerId is not null)
-        {
-            var contactName = $"{contact.FirstName} {contact.LastName}".Trim();
-            await notifications.NotifyAsync(account.CompanyId, contact.OwnerId, NotificationType.NewMessage,
-                "New WhatsApp message", $"{contactName}: {InboundMessagePreview.Truncate(message.Text)}", "Contact", contact.Id, cancellationToken);
-        }
+        await notifications.NotifyInboundMessageAsync(communication, cancellationToken);
 
         if (events is not null)
         {

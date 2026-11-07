@@ -89,7 +89,8 @@ public class CallTests
         Assert.Equal((CallStatus.Ended, "hangup", true), (log.Status, log.EndReason, log.IsVideo));
         Assert.InRange(log.DurationSec!.Value, 1, 5);
         Assert.True(f.Sent("ann-1", "CallEnd") && f.Sent("bob-2", "CallEnd"));
-        Assert.Empty(f.Db.Context.Notifications);     // answered calls are not "missed"
+        var ringing = Assert.Single(f.Db.Context.Notifications);      // the "incoming call" note is resolved, never turned into "missed"
+        Assert.Equal((NotificationType.IncomingCall, true), (ringing.Type, ringing.IsRead));
     }
 
     [Fact]
@@ -110,7 +111,7 @@ public class CallTests
         Assert.Equal((false, "busy"), (busy.Ok, busy.Reason));
         Assert.True(f.Sent("ann-1", "CallBusy"));
         Assert.Equal(CallStatus.Busy, f.Log(busy.CallId!).Status);
-        var note = Assert.Single(f.Db.Context.Notifications);
+        var note = Assert.Single(f.Db.Context.Notifications, n => n.Type == NotificationType.MissedCall);   // (plus the resolved "incoming" rows of the earlier calls)
         Assert.Equal((f.Bob.Id, NotificationType.MissedCall), (note.UserId, note.Type));
 
         // The callee's client can also answer "busy" itself.
@@ -131,7 +132,7 @@ public class CallTests
         Assert.True(f.Sent("ann-1", "CallTimeout"));
         Assert.Contains(f.Notifier.UserEvents, e => e.Name == "CallTimeout" && e.UserId == f.Bob.Id);
         var note = Assert.Single(f.Db.Context.Notifications);
-        Assert.Equal(("Missed call", f.Bob.Id), (note.Title, note.UserId));
+        Assert.Equal(("Ann", "Missed call", f.Bob.Id, NotificationType.MissedCall), (note.Title, note.Body, note.UserId, note.Type));
 
         using var g = new Fixture();
         var cancelled = await g.Calls.InviteAsync(g.As(g.Ann, "ann-1"), g.Bob.Id, false);

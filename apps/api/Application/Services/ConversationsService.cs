@@ -20,7 +20,8 @@ public class ConversationsService(
     IFileStorageService storage,
     IUniqueViolationDetector uniqueViolations,
     IRealtimeNotifier? notifier = null,
-    IChatEventPublisher? events = null) : IConversationsService
+    IChatEventPublisher? events = null,
+    INotificationService? notifications = null) : IConversationsService
 {
     private const int DefaultLimit = 30;
     private const int MaxLimit = 100;
@@ -286,6 +287,20 @@ public class ConversationsService(
 
         var unread = await UnreadMessages(companyId, userId).CountAsync(m => m.ConversationId == conversation.Id, cancellationToken);
         var marker = await db.ConversationReadStates.Where(r => r.ConversationId == conversation.Id && r.UserId == userId).Select(r => r.LastReadMessageId).FirstOrDefaultAsync(cancellationToken);
+
+        // The bell entry for this chat is read too - unless the caller only marked an OLDER message and newer ones are still unread.
+        if (notifications is not null && (string.IsNullOrWhiteSpace(request.MessageId) || unread == 0))
+        {
+            try
+            {
+                await notifications.MarkConversationReadAsync(companyId, userId, conversation.Id, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // the read state is already saved; the bell can be cleared from the notifications list
+            }
+        }
+
         if (notifier is not null)
         {
             try

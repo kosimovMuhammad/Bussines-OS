@@ -261,12 +261,7 @@ public class TelegramService(
             var (communication, contact) = created.Value;
             await notifier.NotifyNewCommunicationAsync(communication.CompanyId, contact.BranchId, CommunicationDtoMapper.ToDto(communication, contact), cancellationToken);
 
-            if (contact.OwnerId is not null)
-            {
-                var contactName = $"{contact.FirstName} {contact.LastName}".Trim();
-                await notifications.NotifyAsync(communication.CompanyId, contact.OwnerId, NotificationType.NewMessage,
-                    "New Telegram message", $"{contactName}: {InboundMessagePreview.Truncate(communication.Content)}", "Contact", contact.Id, cancellationToken);
-            }
+            await notifications.NotifyInboundMessageAsync(communication, cancellationToken);
 
             if (events is not null)
             {

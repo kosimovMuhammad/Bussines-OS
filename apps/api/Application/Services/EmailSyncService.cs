@@ -240,12 +240,7 @@ public class EmailSyncService(
     private async Task AnnounceAsync(Communication communication, Contact contact, CancellationToken cancellationToken)
     {
         await notifier.NotifyNewCommunicationAsync(communication.CompanyId, contact.BranchId, BusinessOS.Application.ViewModels.Communications.CommunicationDtoMapper.ToDto(communication, contact), cancellationToken);
-        if (contact.OwnerId is not null)
-        {
-            var name = $"{contact.FirstName} {contact.LastName}".Trim();
-            await notifications.NotifyAsync(communication.CompanyId, contact.OwnerId, NotificationType.NewMessage,
-                "New email", $"{name}: {InboundMessagePreview.Truncate(communication.Subject ?? communication.Content)}", "Contact", contact.Id, cancellationToken);
-        }
+        await notifications.NotifyInboundMessageAsync(communication, cancellationToken);
 
         if (events is not null)
         {

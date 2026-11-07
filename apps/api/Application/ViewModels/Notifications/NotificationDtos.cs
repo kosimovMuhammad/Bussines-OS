@@ -3,6 +3,10 @@ using FluentValidation;
 
 namespace BusinessOS.Application.ViewModels.Notifications;
 
+// Chat notifications are one row per conversation (while unread): Title = sender display name, Body = latest message
+// preview ("Missed call" for calls), Count = how many messages it stands for, MessageId = the newest one.
+// RelatedEntityType is "conversation" (RelatedEntityId = conversation id) or "call" (= call id); rows created by
+// other triggers keep their old values. DeepLink is a ready frontend path, null when the row has no target.
 public record NotificationDto(
     string Id,
     string Type,
@@ -12,7 +16,16 @@ public record NotificationDto(
     string? RelatedEntityId,
     bool IsRead,
     DateTime CreatedAt,
-    DateTime? ReadAt);
+    DateTime? ReadAt,
+    string? Channel,
+    string? AvatarUrl,
+    DateTime UpdatedAt,
+    int Count,
+    string? MessageId,
+    string? DeepLink);
+
+// Payload of the UnreadNotificationCountChanged event: unread notification rows (one per chat), not messages.
+public record UnreadNotificationCountDto(int UnreadCount);
 
 public record QueryNotificationsRequest(bool? IsRead = null, int Page = 1, int Limit = 20);
 

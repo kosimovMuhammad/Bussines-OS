@@ -42857,6 +42857,30 @@
             "type": "string",
             "format": "date-time",
             "nullable": true
+          },
+          "channel": {
+            "type": "string",
+            "nullable": true
+          },
+          "avatarUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "messageId": {
+            "type": "string",
+            "nullable": true
+          },
+          "deepLink": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -42928,7 +42952,8 @@
           "RoleChanged",
           "DealStageChanged",
           "NewMessage",
-          "MissedCall"
+          "MissedCall",
+          "IncomingCall"
         ],
         "type": "string"
       },

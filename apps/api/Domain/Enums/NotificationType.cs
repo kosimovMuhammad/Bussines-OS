@@ -14,4 +14,6 @@ public enum NotificationType
     DealStageChanged,
     NewMessage,
     MissedCall,
+    // Appended (never renumber): a call is ringing right now. Becomes MissedCall if nobody answers.
+    IncomingCall,
 }

@@ -21,6 +21,15 @@ public class NotificationConfiguration : IEntityTypeConfiguration<Notification>
             .OnDelete(DeleteBehavior.Cascade);
 
         builder.HasIndex(n => new { n.CompanyId, n.UserId, n.IsRead, n.CreatedAt });
+
+        // At most ONE unread notification per (user, conversation): the grouping rule, enforced by the database so two
+        // concurrent inbound messages cannot both insert (the loser re-reads and updates the winner's row).
+        builder.HasIndex(n => new { n.UserId, n.RelatedEntityType, n.RelatedEntityId })
+            .IsUnique()
+            .HasFilter("\"isRead\" = false AND \"relatedEntityType\" = 'conversation'");
+
+        // Lookup by what the notification points at (mark-read on opening a conversation, call resolution).
+        builder.HasIndex(n => new { n.UserId, n.RelatedEntityId });
     }
 }
 

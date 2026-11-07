@@ -62,6 +62,47 @@ public class PostgresTranslationSmokeTests
         }
     }
 
+    // Grouped chat notifications on real Postgres (group-by counts, coalesce ordering, the partial unique index), all inside a
+    // transaction that is rolled back, so the throwaway copy stays as it was.
+    [Fact]
+    public async Task GroupedChatNotifications_WorkOnPostgres()
+    {
+        if (string.IsNullOrEmpty(Connection))
+        {
+            return;
+        }
+
+        var options = new DbContextOptionsBuilder<DataContext>().UseNpgsql(Connection).Options;
+        var tenant = new CurrentTenantContext();
+        await using var db = new DataContext(options, tenant);
+        var conversation = await db.Conversations.IgnoreQueryFilters().FirstOrDefaultAsync();
+        if (conversation is null)
+        {
+            return;
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var service = new NotificationService(db, new AuditLogService(db), new NoopBackgroundTaskQueue(),
+            Microsoft.Extensions.Logging.Abstractions.NullLogger<NotificationService>.Instance, new FakeRealtimeNotifier(), new FakeFileStorageService());
+        BusinessOS.Domain.Entities.Communication Message(string text) => new()
+        {
+            CompanyId = conversation.CompanyId, ConversationId = conversation.Id, Channel = conversation.Channel,
+            Direction = CommunicationDirection.Inbound, Content = text,
+        };
+
+        await service.NotifyInboundMessageAsync(Message("one"));
+        await service.NotifyInboundMessageAsync(Message("two"));
+        var rows = await db.Notifications.IgnoreQueryFilters().Where(n => n.RelatedEntityId == conversation.Id && !n.IsRead).ToListAsync();
+        Assert.NotEmpty(rows);
+        Assert.All(rows, r => Assert.Equal(2, r.UnreadCount));
+        var someone = rows[0].UserId;
+        await service.ListAsync(someone, new BusinessOS.Application.ViewModels.Notifications.QueryNotificationsRequest());
+        await service.GetUnreadCountAsync(someone);
+        await service.MarkConversationReadAsync(conversation.CompanyId, someone, conversation.Id);
+        Assert.True((await db.Notifications.IgnoreQueryFilters().FirstAsync(n => n.UserId == someone && n.RelatedEntityId == conversation.Id)).IsRead);
+        await transaction.RollbackAsync();
+    }
+
     private sealed class NpgsqlLikeDetector : BusinessOS.Application.Abstraction.IUniqueViolationDetector
     {
         public bool IsUniqueViolation(Exception exception) => false;

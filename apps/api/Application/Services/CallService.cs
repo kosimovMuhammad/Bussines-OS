@@ -124,7 +124,7 @@ public class CallService(
         var db = scope.ServiceProvider.GetRequiredService<IAppDbContext>();
         var people = await db.Users.IgnoreQueryFilters()
             .Where(u => u.CompanyId == caller.CompanyId && (u.Id == toUserId || u.Id == caller.UserId))
-            .Select(u => new { u.Id, u.Name, u.Status }).ToListAsync(cancellationToken);
+            .Select(u => new { u.Id, u.Name, u.Status, u.AvatarUrl }).ToListAsync(cancellationToken);
         var callee = people.FirstOrDefault(p => p.Id == toUserId);
         var me = people.FirstOrDefault(p => p.Id == caller.UserId);
         if (callee is null || me is null || callee.Status != UserStatus.Active)
@@ -144,7 +144,7 @@ public class CallService(
             log.Status = CallStatus.Missed;
             log.EndedAt = DateTime.UtcNow;
             log.EndReason = "offline";
-            await SaveMissedAsync(db, scope.ServiceProvider, log, me.Name, cancellationToken);
+            await SaveMissedAsync(db, scope.ServiceProvider, log, me.Name, me.AvatarUrl, cancellationToken);
             return new CallInviteResult(false, log.Id, "offline", 0);
         }
 
@@ -153,7 +153,7 @@ public class CallService(
             log.Status = CallStatus.Busy;
             log.EndedAt = DateTime.UtcNow;
             log.EndReason = "busy";
-            await SaveMissedAsync(db, scope.ServiceProvider, log, me.Name, cancellationToken);
+            await SaveMissedAsync(db, scope.ServiceProvider, log, me.Name, me.AvatarUrl, cancellationToken);
             await notifier.PublishToConnectionAsync(caller.ConnectionId, "CallBusy", new { callId = log.Id, userId = toUserId }, cancellationToken);
             return new CallInviteResult(false, log.Id, "busy", 0);
         }
@@ -171,6 +171,8 @@ public class CallService(
 
         await notifier.PublishToUserAsync(caller.CompanyId, toUserId, "CallInvite",
             new { callId = call.Id, fromUserId = caller.UserId, fromName = me.Name, video, at = DateTime.UtcNow, timeoutSec = (int)RingTimeout.TotalSeconds }, cancellationToken);
+        await Safely(() => scope.ServiceProvider.GetRequiredService<INotificationService>().NotifyIncomingCallAsync(
+            caller.CompanyId, toUserId, call.Id, me.Name, me.AvatarUrl, video, cancellationToken));
         return new CallInviteResult(true, call.Id, null, (int)RingTimeout.TotalSeconds);
     }
 
@@ -195,6 +197,7 @@ public class CallService(
         }
 
         await UpdateLogAsync(call, log => { log.Status = CallStatus.Accepted; log.AnsweredAt = call.AnsweredAt; }, cancellationToken);
+        await ResolveRingingAsync(call, cancellationToken);
         await notifier.PublishToConnectionAsync(call.CallerConnection, "CallAccept", new { callId, byUserId = actor.UserId }, cancellationToken);
         // The callee's OTHER tabs/devices stop ringing.
         await notifier.PublishToUserAsync(call.CompanyId, call.CalleeUserId, "CallAnsweredElsewhere", new { callId }, cancellationToken, excludeConnectionId: actor.ConnectionId);
@@ -221,6 +224,7 @@ public class CallService(
         live.TryRemove(callId, out _);
         var status = busy ? CallStatus.Busy : CallStatus.Rejected;
         await UpdateLogAsync(call, log => { log.Status = status; log.EndedAt = DateTime.UtcNow; log.EndReason = busy ? "busy" : "rejected"; }, cancellationToken);
+        await ResolveRingingAsync(call, cancellationToken);
         await notifier.PublishToConnectionAsync(call.CallerConnection, busy ? "CallBusy" : "CallReject", new { callId, userId = actor.UserId }, cancellationToken);
         await notifier.PublishToUserAsync(call.CompanyId, call.CalleeUserId, "CallAnsweredElsewhere", new { callId }, cancellationToken, excludeConnectionId: actor.ConnectionId);
     }
@@ -367,12 +371,26 @@ public class CallService(
         }
     }
 
-    private async Task SaveMissedAsync(IAppDbContext db, IServiceProvider services, CallLog log, string callerName, CancellationToken cancellationToken)
+    private async Task SaveMissedAsync(IAppDbContext db, IServiceProvider services, CallLog log, string callerName, string? callerAvatarUrl, CancellationToken cancellationToken)
     {
         db.CallLogs.Add(log);
         await db.SaveChangesAsync(cancellationToken);
-        await services.GetRequiredService<INotificationService>().NotifyAsync(
-            log.CompanyId, log.CalleeUserId, NotificationType.MissedCall, "Missed call", $"{callerName} called you", "CallLog", log.Id, cancellationToken);
+        await services.GetRequiredService<INotificationService>().NotifyMissedCallAsync(
+            log.CompanyId, log.CalleeUserId, log.Id, callerName, callerAvatarUrl, log.IsVideo, cancellationToken);
+    }
+
+    // Answered or declined: the callee's "Incoming call" notification is done (best effort).
+    private async Task ResolveRingingAsync(LiveCall call, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var scope = scopeFactory.CreateAsyncScope();
+            await scope.ServiceProvider.GetRequiredService<INotificationService>().ResolveCallAsync(call.CompanyId, call.CalleeUserId, call.Id, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Resolving the incoming-call notification failed for {CallId}", call.Id);
+        }
     }
 
     private async Task NotifyMissedAsync(string companyId, string callerId, string calleeId, string callId, bool video, CancellationToken cancellationToken)
@@ -381,9 +399,9 @@ public class CallService(
         {
             await using var scope = scopeFactory.CreateAsyncScope();
             var db = scope.ServiceProvider.GetRequiredService<IAppDbContext>();
-            var name = await db.Users.IgnoreQueryFilters().Where(u => u.Id == callerId && u.CompanyId == companyId).Select(u => u.Name).FirstOrDefaultAsync(cancellationToken);
-            await scope.ServiceProvider.GetRequiredService<INotificationService>().NotifyAsync(
-                companyId, calleeId, NotificationType.MissedCall, video ? "Missed video call" : "Missed call", $"{name ?? "A colleague"} called you", "CallLog", callId, cancellationToken);
+            var caller = await db.Users.IgnoreQueryFilters().Where(u => u.Id == callerId && u.CompanyId == companyId).Select(u => new { u.Name, u.AvatarUrl }).FirstOrDefaultAsync(cancellationToken);
+            await scope.ServiceProvider.GetRequiredService<INotificationService>().NotifyMissedCallAsync(
+                companyId, calleeId, callId, caller?.Name ?? "A colleague", caller?.AvatarUrl, video, cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

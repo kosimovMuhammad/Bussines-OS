@@ -8,11 +8,7 @@ using BusinessOS.Tests.TestSupport;
 
 namespace BusinessOS.Tests.Unit;
 
-// Covers the gap this pass closes: inbound messages on WhatsApp/Instagram/Telegram were
-// already saved as Communication rows and pushed over SignalR (NotifyNewCommunicationAsync),
-// but never raised a bell-icon Notification for the contact's owner. See
-// WhatsAppService.ProcessIncomingMessageAsync, InstagramService.ProcessWebhookAsync,
-// TelegramService.ProcessWebhookAsync.
+// Inbound messages raise a grouped in-app notification per visible user (see NotificationService.NotifyInboundMessageAsync).
 public class InboundMessageNotificationTests
 {
     [Fact]
@@ -43,12 +39,12 @@ public class InboundMessageNotificationTests
         var notification = Assert.Single(db.Context.Notifications);
         Assert.Equal(owner.Id, notification.UserId);
         Assert.Equal(NotificationType.NewMessage, notification.Type);
-        Assert.Equal("Contact", notification.RelatedEntityType);
+        Assert.Equal("conversation", notification.RelatedEntityType);
         Assert.Contains("Salom, narx chand?", notification.Body);
     }
 
     [Fact]
-    public async Task WhatsApp_IncomingMessage_UnownedContact_CreatesNoNotification()
+    public async Task WhatsApp_IncomingMessage_CompanyWithNoUsers_CreatesNoNotification()
     {
         using var db = new TestDb();
         var company = new Company { Name = "Acme" };
@@ -69,7 +65,7 @@ public class InboundMessageNotificationTests
             new NotificationService(db.Context, new AuditLogService(db.Context), new NoopBackgroundTaskQueue(), NullLogger<NotificationService>.Instance),
             NullLogger<WhatsAppService>.Instance, new SqliteUniqueViolationDetector());
 
-        // Brand-new sender - WhatsAppService creates the Contact inline with no OwnerId.
+        // Nobody in the company can be notified (no users); the message itself is still stored.
         await service.ProcessIncomingMessageAsync(new IncomingWhatsAppMessage("wamid.1", "phone-number-id", "+992900000002", "Salom", DateTime.UtcNow));
 
         Assert.Single(db.Context.Communications);

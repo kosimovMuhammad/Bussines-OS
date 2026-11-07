@@ -2372,10 +2372,18 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("id");
 
+                    b.Property<string>("AvatarStorageKey")
+                        .HasColumnType("text")
+                        .HasColumnName("avatarStorageKey");
+
                     b.Property<string>("Body")
                         .IsRequired()
                         .HasColumnType("text")
                         .HasColumnName("body");
+
+                    b.Property<int?>("Channel")
+                        .HasColumnType("integer")
+                        .HasColumnName("channel");
 
                     b.Property<string>("CompanyId")
                         .IsRequired()
@@ -2389,6 +2397,10 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.Property<bool>("IsRead")
                         .HasColumnType("boolean")
                         .HasColumnName("isRead");
+
+                    b.Property<string>("MessageId")
+                        .HasColumnType("text")
+                        .HasColumnName("messageId");
 
                     b.Property<DateTime?>("ReadAt")
                         .HasColumnType("timestamp with time zone")
@@ -2411,6 +2423,14 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("type");
 
+                    b.Property<int>("UnreadCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("unreadCount");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updatedAt");
+
                     b.Property<string>("UserId")
                         .IsRequired()
                         .HasColumnType("text")
@@ -2418,7 +2438,11 @@ namespace BusinessOS.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("UserId");
+                    b.HasIndex("UserId", "RelatedEntityId");
+
+                    b.HasIndex("UserId", "RelatedEntityType", "RelatedEntityId")
+                        .IsUnique()
+                        .HasFilter("\"isRead\" = false AND \"relatedEntityType\" = 'conversation'");
 
                     b.HasIndex("CompanyId", "UserId", "IsRead", "CreatedAt");
 
