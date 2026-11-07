@@ -14,5 +14,6 @@ public class StickersController(IStickersService stickers) : ControllerBase
 {
     // Built-in sticker packs for the picker. Send one with POST /conversations/{id}/messages { stickerId }.
     [HttpGet("packs")]
+    [ProducesResponseType<IReadOnlyList<StickerPackDto>>(StatusCodes.Status200OK)]
     public IActionResult Packs() => Ok(stickers.GetPacks());
 }

@@ -7,6 +7,7 @@ using BusinessOS.WebApi.Extensions;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using BusinessOS.Application.ViewModels;
 
 namespace BusinessOS.WebApi.Controllers;
 
@@ -22,14 +23,17 @@ public class InventoryController(
     IValidator<StockMovementRequest> stockMovementValidator) : ControllerBase
 {
     [HttpGet]
+    [ProducesResponseType<PagedResult<InventoryDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] QueryInventoryRequest query, CancellationToken ct) =>
         Ok(await inventoryService.ListAsync(currentUser.CompanyId!, query, ct));
 
     [HttpGet("{id}")]
+    [ProducesResponseType<InventoryDetailDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(string id, CancellationToken ct) =>
         Ok(await inventoryService.GetAsync(currentUser.CompanyId!, id, ct));
 
     [HttpPost]
+    [ProducesResponseType<InventoryDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Create(CreateInventoryRequest request, CancellationToken ct)
     {
         await createValidator.ValidateAndThrowAppAsync(request, ct);
@@ -37,6 +41,7 @@ public class InventoryController(
     }
 
     [HttpPatch("{id}")]
+    [ProducesResponseType<InventoryDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(string id, UpdateInventoryRequest request, CancellationToken ct)
     {
         await updateValidator.ValidateAndThrowAppAsync(request, ct);
@@ -44,6 +49,7 @@ public class InventoryController(
     }
 
     [HttpDelete("{id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Remove(string id, CancellationToken ct)
     {
         await inventoryService.RemoveAsync(currentUser.CompanyId!, id, ct);
@@ -52,6 +58,7 @@ public class InventoryController(
 
     [HttpPost("stock-in")]
     [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType<InventoryDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> StockIn(StockMovementRequest request, CancellationToken ct)
     {
         await stockMovementValidator.ValidateAndThrowAppAsync(request, ct);
@@ -60,6 +67,7 @@ public class InventoryController(
 
     [HttpPost("stock-out")]
     [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType<InventoryDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> StockOut(StockMovementRequest request, CancellationToken ct)
     {
         await stockMovementValidator.ValidateAndThrowAppAsync(request, ct);

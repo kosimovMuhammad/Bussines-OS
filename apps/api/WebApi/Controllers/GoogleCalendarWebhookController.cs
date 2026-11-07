@@ -12,6 +12,7 @@ namespace BusinessOS.WebApi.Controllers;
 public class GoogleCalendarWebhookController(ICalendarConnectionService calendarConnectionService, IBackgroundTaskQueue queue) : ControllerBase
 {
     [HttpPost]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> Receive(CancellationToken ct)
     {
         var channelId = Request.Headers["X-Goog-Channel-Id"].ToString();

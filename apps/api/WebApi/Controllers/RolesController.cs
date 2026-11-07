@@ -22,14 +22,17 @@ public class RolesController(
     IValidator<AttachPermissionRequest> attachValidator) : ControllerBase
 {
     [HttpGet]
+    [ProducesResponseType<IReadOnlyList<RoleDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(CancellationToken ct) =>
         Ok(await rolesService.ListAsync(currentUser.CompanyId!, ct));
 
     [HttpGet("{id}")]
+    [ProducesResponseType<RoleDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(string id, CancellationToken ct) =>
         Ok(await rolesService.GetAsync(currentUser.CompanyId!, id, ct));
 
     [HttpPost]
+    [ProducesResponseType<RoleDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Create(CreateRoleRequest request, CancellationToken ct)
     {
         await createValidator.ValidateAndThrowAppAsync(request, ct);
@@ -37,6 +40,7 @@ public class RolesController(
     }
 
     [HttpPatch("{id}")]
+    [ProducesResponseType<RoleDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(string id, UpdateRoleDetailsRequest request, CancellationToken ct)
     {
         await updateValidator.ValidateAndThrowAppAsync(request, ct);
@@ -44,6 +48,7 @@ public class RolesController(
     }
 
     [HttpDelete("{id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Remove(string id, CancellationToken ct)
     {
         await rolesService.RemoveAsync(currentUser.CompanyId!, currentUser.UserId!, id, ct);
@@ -51,6 +56,7 @@ public class RolesController(
     }
 
     [HttpPost("{roleId}/permissions")]
+    [ProducesResponseType<RoleDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> AttachPermission(string roleId, AttachPermissionRequest request, CancellationToken ct)
     {
         await attachValidator.ValidateAndThrowAppAsync(request, ct);
@@ -58,6 +64,7 @@ public class RolesController(
     }
 
     [HttpDelete("{roleId}/permissions/{permissionId}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> DetachPermission(string roleId, string permissionId, CancellationToken ct)
     {
         await rolesService.DetachPermissionAsync(currentUser.CompanyId!, currentUser.UserId!, roleId, permissionId, ct);

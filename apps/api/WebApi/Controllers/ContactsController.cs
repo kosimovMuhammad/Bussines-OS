@@ -10,6 +10,7 @@ using BusinessOS.WebApi.Extensions;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using BusinessOS.Application.ViewModels.Activity;
 
 namespace BusinessOS.WebApi.Controllers;
 
@@ -27,18 +28,22 @@ public class ContactsController(
     IValidator<BulkDeleteRequest> bulkDeleteValidator) : ControllerBase
 {
     [HttpGet]
+    [ProducesResponseType<PagedResult<ContactDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] QueryContactsRequest query, CancellationToken ct) =>
         Ok(await contactsService.ListAsync(currentUser.CompanyId!, query, ct));
 
     [HttpGet("{id}")]
+    [ProducesResponseType<ContactDetailDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(string id, CancellationToken ct) =>
         Ok(await contactsService.GetAsync(currentUser.CompanyId!, id, ct));
 
     [HttpGet("{id}/timeline")]
+    [ProducesResponseType<IReadOnlyList<TimelineEventDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Timeline(string id, CancellationToken ct) =>
         Ok(await contactsService.GetTimelineAsync(currentUser.CompanyId!, id, ct));
 
     [HttpPost]
+    [ProducesResponseType<ContactDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Create(CreateContactRequest request, CancellationToken ct)
     {
         await createValidator.ValidateAndThrowAppAsync(request, ct);
@@ -46,6 +51,7 @@ public class ContactsController(
     }
 
     [HttpPatch("{id}")]
+    [ProducesResponseType<ContactDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(string id, UpdateContactRequest request, CancellationToken ct)
     {
         await updateValidator.ValidateAndThrowAppAsync(request, ct);
@@ -53,6 +59,7 @@ public class ContactsController(
     }
 
     [HttpDelete("{id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Remove(string id, CancellationToken ct)
     {
         await contactsService.RemoveAsync(currentUser.CompanyId!, id, ct);
@@ -61,6 +68,7 @@ public class ContactsController(
 
     [HttpPatch("{id}/archive")]
     [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Archive(string id, CancellationToken ct)
     {
         await archiveService.ArchiveAsync<Contact>(currentUser.CompanyId!, id, ct);
@@ -69,6 +77,7 @@ public class ContactsController(
 
     [HttpPost("{id}/restore")]
     [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Restore(string id, CancellationToken ct)
     {
         await archiveService.RestoreAsync<Contact>(currentUser.CompanyId!, id, ct);
@@ -77,6 +86,7 @@ public class ContactsController(
 
     [HttpPost("bulk-update")]
     [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType<BulkOperationResult>(StatusCodes.Status200OK)]
     public async Task<IActionResult> BulkUpdate(BulkUpdateContactsRequest request, CancellationToken ct)
     {
         await bulkUpdateValidator.ValidateAndThrowAppAsync(request, ct);
@@ -85,6 +95,7 @@ public class ContactsController(
 
     [HttpPost("bulk-delete")]
     [RequireAction(PermissionAction.Delete)]
+    [ProducesResponseType<BulkOperationResult>(StatusCodes.Status200OK)]
     public async Task<IActionResult> BulkDelete(BulkDeleteRequest request, CancellationToken ct)
     {
         await bulkDeleteValidator.ValidateAndThrowAppAsync(request, ct);
@@ -92,6 +103,7 @@ public class ContactsController(
     }
 
     [HttpGet("export")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> Export(CancellationToken ct)
     {
         var csv = await contactsService.ExportCsvAsync(currentUser.CompanyId!, ct);
@@ -100,6 +112,7 @@ public class ContactsController(
 
     [HttpPost("import")]
     [RequireAction(PermissionAction.Create)]
+    [ProducesResponseType<ImportResultDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Import(CancellationToken ct)
     {
         using var reader = new StreamReader(Request.Body);

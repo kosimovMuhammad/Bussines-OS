@@ -21,16 +21,19 @@ public class DepartmentsController(
     IValidator<UpdateDepartmentRequest> updateValidator) : ControllerBase
 {
     [HttpGet]
+    [ProducesResponseType<IReadOnlyList<DepartmentDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] bool flat, CancellationToken ct) =>
         flat
             ? Ok(await organizationService.ListDepartmentsFlatAsync(currentUser.CompanyId!, ct))
             : Ok(await organizationService.ListDepartmentsTreeAsync(currentUser.CompanyId!, ct));
 
     [HttpGet("{id}")]
+    [ProducesResponseType<DepartmentDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(string id, CancellationToken ct) =>
         Ok(await organizationService.GetDepartmentAsync(currentUser.CompanyId!, id, ct));
 
     [HttpPost]
+    [ProducesResponseType<DepartmentDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Create(CreateDepartmentRequest request, CancellationToken ct)
     {
         await createValidator.ValidateAndThrowAppAsync(request, ct);
@@ -38,6 +41,7 @@ public class DepartmentsController(
     }
 
     [HttpPut("{id}")]
+    [ProducesResponseType<DepartmentDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(string id, UpdateDepartmentRequest request, CancellationToken ct)
     {
         await updateValidator.ValidateAndThrowAppAsync(request, ct);
@@ -45,6 +49,7 @@ public class DepartmentsController(
     }
 
     [HttpDelete("{id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Remove(string id, CancellationToken ct)
     {
         await organizationService.RemoveDepartmentAsync(currentUser.CompanyId!, id, ct);

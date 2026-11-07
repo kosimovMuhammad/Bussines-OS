@@ -28,14 +28,17 @@ public class SubscriptionController(
     IValidator<RequestUpgradeRequest> upgradeValidator) : ControllerBase
 {
     [HttpGet]
+    [ProducesResponseType<SubscriptionDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetCurrent(CancellationToken ct) =>
         Ok(await subscriptionService.GetCurrentAsync(currentUser.CompanyId!, ct));
 
     [HttpGet("plans")]
+    [ProducesResponseType<IReadOnlyList<SubscriptionPlanDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetPlans([FromQuery] bool includeInactive, CancellationToken ct) =>
         Ok(await planService.ListAsync(includeInactive, ct));
 
     [HttpGet("usage")]
+    [ProducesResponseType<IReadOnlyList<UsageMetricDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetUsage(CancellationToken ct) =>
         Ok(await limitEnforcement.GetUsageAsync(currentUser.CompanyId!, ct));
 
@@ -50,6 +53,7 @@ public class SubscriptionController(
 
     [HttpPost("cancel")]
     [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType<SubscriptionDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Cancel([FromBody] CancelSubscriptionRequest? request, CancellationToken ct) =>
         Ok(await subscriptionService.CancelAsync(currentUser.CompanyId!, currentUser.UserId!, request ?? new CancelSubscriptionRequest(), ct));
 }

@@ -17,6 +17,7 @@ namespace BusinessOS.WebApi.Controllers;
 public class WhatsAppWebhookController(IConfiguration configuration, IBackgroundTaskQueue queue, ILogger<WhatsAppWebhookController> logger) : ControllerBase
 {
     [HttpGet]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     public IActionResult Verify(
         [FromQuery(Name = "hub.mode")] string? mode,
         [FromQuery(Name = "hub.verify_token")] string? verifyToken,
@@ -35,6 +36,7 @@ public class WhatsAppWebhookController(IConfiguration configuration, IBackground
 
     [HttpPost]
     [RequestSizeLimit(WebhookSecurity.MaxWebhookBodyBytes)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> Receive(CancellationToken ct)
     {
         var rawBytes = await WebhookSecurity.ReadBodyAsync(Request, ct);

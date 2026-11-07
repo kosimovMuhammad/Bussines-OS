@@ -20,6 +20,7 @@ public class WhatsAppDebugController(IWebHostEnvironment environment, ILogger<Wh
     public record DebugStep(string Step, JsonElement? Data);
 
     [HttpPost]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public IActionResult Post(DebugStep body)
     {
         if (!environment.IsDevelopment()) return NotFound();

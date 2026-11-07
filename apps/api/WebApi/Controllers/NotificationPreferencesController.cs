@@ -20,10 +20,12 @@ public class NotificationPreferencesController(
     IValidator<UpdateNotificationPreferencesRequest> updatePreferencesValidator) : ControllerBase
 {
     [HttpGet]
+    [ProducesResponseType<IReadOnlyList<NotificationPreferenceDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(CancellationToken ct) =>
         Ok(await notificationService.GetPreferencesAsync(currentUser.UserId!, ct));
 
     [HttpPut]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Update(UpdateNotificationPreferencesRequest request, CancellationToken ct)
     {
         await updatePreferencesValidator.ValidateAndThrowAppAsync(request, ct);

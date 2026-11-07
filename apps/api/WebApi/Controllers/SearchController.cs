@@ -5,6 +5,7 @@ using BusinessOS.Application.Services;
 using BusinessOS.WebApi.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using BusinessOS.Application.ViewModels.Search;
 
 namespace BusinessOS.WebApi.Controllers;
 
@@ -31,6 +32,7 @@ namespace BusinessOS.WebApi.Controllers;
 public class SearchController(ISearchService searchService, IPermissionsService permissionsService, ICurrentUserContext currentUser) : ControllerBase
 {
     [HttpGet]
+    [ProducesResponseType<SearchResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Search([FromQuery] string? q, [FromQuery] string? types, [FromQuery] int page, [FromQuery] int limit, CancellationToken ct)
     {
         var requestedTypes = ParseTypes(types);

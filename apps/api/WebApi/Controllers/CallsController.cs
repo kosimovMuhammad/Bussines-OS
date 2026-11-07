@@ -13,10 +13,12 @@ namespace BusinessOS.WebApi.Controllers;
 public class CallsController(ICallHistoryService calls, ICurrentUserContext currentUser) : ControllerBase
 {
     [HttpGet("history")]
+    [ProducesResponseType<CallHistoryPageDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> History([FromQuery] string? withUserId, [FromQuery] string? before, [FromQuery] int limit = 50, CancellationToken ct = default) =>
         Ok(await calls.ListAsync(currentUser.CompanyId!, currentUser.UserId!, withUserId, before, limit, ct));
 
     // STUN + time-limited TURN credentials (coturn REST auth). Fetch right before a call; they live for `ttlSeconds`.
     [HttpGet("ice-servers")]
+    [ProducesResponseType<IceServersDto>(StatusCodes.Status200OK)]
     public IActionResult IceServers() => Ok(calls.GetIceServers(currentUser.UserId!));
 }

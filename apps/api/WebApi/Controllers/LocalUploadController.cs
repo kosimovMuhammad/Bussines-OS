@@ -16,6 +16,7 @@ namespace BusinessOS.WebApi.Controllers;
 public class LocalUploadController(IFileStorageService storage, IWebHostEnvironment env) : ControllerBase
 {
     [HttpPut("{*key}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> Upload(string key, CancellationToken ct)
     {
         if (!env.IsDevelopment())

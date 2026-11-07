@@ -14,6 +14,7 @@ namespace BusinessOS.WebApi.Controllers;
 public class PaymentWebhookController(IPaymentWebhookService webhookService) : ControllerBase
 {
     [HttpPost]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> Receive(string provider, CancellationToken ct)
     {
         Request.EnableBuffering();

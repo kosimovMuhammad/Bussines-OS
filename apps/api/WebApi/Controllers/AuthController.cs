@@ -8,6 +8,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using BusinessOS.Application.ViewModels;
 
 namespace BusinessOS.WebApi.Controllers;
 
@@ -42,6 +43,7 @@ public class AuthController(
     [HttpPost("register")]
     [AllowAnonymous]
     [EnableRateLimiting("auth")]
+    [ProducesResponseType<RegistrationPendingDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Register(RegisterRequest request, CancellationToken ct)
     {
         await registerValidator.ValidateAndThrowAppAsync(request, ct);
@@ -52,17 +54,19 @@ public class AuthController(
     [HttpPost("verify-email")]
     [AllowAnonymous]
     [EnableRateLimiting("auth")]
+    [ProducesResponseType<AuthSessionDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> VerifyEmail(VerifyEmailRequest request, CancellationToken ct)
     {
         await verifyEmailValidator.ValidateAndThrowAppAsync(request, ct);
         var tokens = await authService.VerifyEmailAsync(request, GetClientIp(), GetUserAgent(), ct);
         SetRefreshCookie(tokens.RefreshToken);
-        return Ok(new { accessToken = tokens.AccessToken, user = tokens.User });
+        return Ok(new AuthSessionDto(tokens.AccessToken, tokens.User));
     }
 
     [HttpPost("resend-verification")]
     [AllowAnonymous]
     [EnableRateLimiting("auth")]
+    [ProducesResponseType<RegistrationPendingDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ResendVerification(ResendVerificationRequest request, CancellationToken ct)
     {
         await resendVerificationValidator.ValidateAndThrowAppAsync(request, ct);
@@ -73,28 +77,31 @@ public class AuthController(
     [HttpPost("login")]
     [AllowAnonymous]
     [EnableRateLimiting("auth")]
+    [ProducesResponseType<AuthSessionDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Login(LoginRequest request, CancellationToken ct)
     {
         await loginValidator.ValidateAndThrowAppAsync(request, ct);
         var tokens = await authService.LoginAsync(request, GetClientIp(), GetUserAgent(), ct);
         SetRefreshCookie(tokens.RefreshToken);
-        return Ok(new { accessToken = tokens.AccessToken, user = tokens.User });
+        return Ok(new AuthSessionDto(tokens.AccessToken, tokens.User));
     }
 
     [HttpPost("login-code")]
     [AllowAnonymous]
     [EnableRateLimiting("auth")]
+    [ProducesResponseType<AuthSessionDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> LoginWithCode(LoginWithCodeRequest request, CancellationToken ct)
     {
         await loginWithCodeValidator.ValidateAndThrowAppAsync(request, ct);
         var tokens = await authService.LoginWithCodeAsync(request, GetClientIp(), GetUserAgent(), ct);
         SetRefreshCookie(tokens.RefreshToken);
-        return Ok(new { accessToken = tokens.AccessToken, user = tokens.User });
+        return Ok(new AuthSessionDto(tokens.AccessToken, tokens.User));
     }
 
     [HttpPost("resend-invite-code")]
     [AllowAnonymous]
     [EnableRateLimiting("auth")]
+    [ProducesResponseType<RegistrationPendingDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ResendInviteCode(ResendInviteCodeRequest request, CancellationToken ct)
     {
         await resendInviteCodeValidator.ValidateAndThrowAppAsync(request, ct);
@@ -104,6 +111,7 @@ public class AuthController(
 
     [HttpPost("refresh")]
     [AllowAnonymous]
+    [ProducesResponseType<AuthSessionDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Refresh(CancellationToken ct)
     {
         var rawToken = Request.Cookies[RefreshCookieName];
@@ -114,11 +122,12 @@ public class AuthController(
 
         var tokens = await authService.RefreshAsync(rawToken, GetClientIp(), GetUserAgent(), ct);
         SetRefreshCookie(tokens.RefreshToken);
-        return Ok(new { accessToken = tokens.AccessToken, user = tokens.User });
+        return Ok(new AuthSessionDto(tokens.AccessToken, tokens.User));
     }
 
     [HttpPost("logout")]
     [AllowAnonymous]
+    [ProducesResponseType<SuccessDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Logout(CancellationToken ct)
     {
         var rawToken = Request.Cookies[RefreshCookieName];
@@ -128,7 +137,7 @@ public class AuthController(
         }
 
         ClearRefreshCookie();
-        return Ok(new { success = true });
+        return Ok(new SuccessDto(true));
     }
 
     // RequireAction(Read) override: logging out of every session must be available to every
@@ -139,11 +148,12 @@ public class AuthController(
     [Authorize]
     [RequireModule(ModuleName.Profile)]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType<SuccessDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> LogoutAll(CancellationToken ct)
     {
         await authService.LogoutAllAsync(currentUser.CompanyId!, currentUser.UserId!, ct);
         ClearRefreshCookie();
-        return Ok(new { success = true });
+        return Ok(new SuccessDto(true));
     }
 
     private string? GetClientIp() => HttpContext.Connection.RemoteIpAddress?.ToString();

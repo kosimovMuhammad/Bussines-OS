@@ -6,6 +6,7 @@ using BusinessOS.Application.ViewModels.Activity;
 using BusinessOS.WebApi.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using BusinessOS.Application.ViewModels;
 
 namespace BusinessOS.WebApi.Controllers;
 
@@ -21,6 +22,7 @@ namespace BusinessOS.WebApi.Controllers;
 public class CompaniesController(IActivityLogService activityLogService, ICurrentUserContext currentUser) : ControllerBase
 {
     [HttpGet("{id}/timeline")]
+    [ProducesResponseType<PagedResult<ActivityLogEntryDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Timeline(string id, [FromQuery] QueryActivityLogRequest query, CancellationToken ct)
     {
         if (id != currentUser.CompanyId)

@@ -22,11 +22,13 @@ public class PlansController(
     // routes are exempt from PermissionAuthorizationFilter's fail-closed gate.
     [HttpGet]
     [AllowAnonymous]
+    [ProducesResponseType<IReadOnlyList<SubscriptionPlanDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] bool includeInactive, CancellationToken ct) =>
         Ok(await planService.ListAsync(includeInactive, ct));
 
     [HttpGet("{id}")]
     [AllowAnonymous]
+    [ProducesResponseType<SubscriptionPlanDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(string id, CancellationToken ct) =>
         Ok(await planService.GetAsync(id, ct));
 
@@ -38,6 +40,7 @@ public class PlansController(
     [Authorize]
     [RequireModule(ModuleName.Billing)]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType<SubscriptionPlanDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Create(CreateSubscriptionPlanRequest request, CancellationToken ct)
     {
         await createValidator.ValidateAndThrowAppAsync(request, ct);
@@ -48,6 +51,7 @@ public class PlansController(
     [Authorize]
     [RequireModule(ModuleName.Billing)]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType<SubscriptionPlanDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(string id, UpdateSubscriptionPlanRequest request, CancellationToken ct)
     {
         await updateValidator.ValidateAndThrowAppAsync(request, ct);
@@ -58,6 +62,7 @@ public class PlansController(
     [Authorize]
     [RequireModule(ModuleName.Billing)]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Remove(string id, CancellationToken ct)
     {
         await planService.RemoveAsync(currentUser.UserId!, id, ct);

@@ -26,20 +26,24 @@ public class ConversationsController(
     IValidator<SendMessageRequest> sendValidator) : ControllerBase
 {
     [HttpGet]
+    [ProducesResponseType<ConversationPageDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] QueryConversationsRequest query, CancellationToken ct) =>
         Ok(await conversations.ListAsync(currentUser.CompanyId!, currentUser.UserId!, query, ct));
 
     // Start (or reopen) a thread with a contact on Sms / Whatsapp / Email / ManualNote.
     [HttpPost]
+    [ProducesResponseType<ConversationDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Open(OpenConversationRequest request, CancellationToken ct) =>
         Ok(await conversations.OpenAsync(currentUser.CompanyId!, currentUser.UserId!, request, ct));
 
     // Per-channel unread badges for the tabs. Declared before {id} so "unread-counts" is not read as an id.
     [HttpGet("unread-counts")]
+    [ProducesResponseType<UnreadCountsDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UnreadCounts(CancellationToken ct) =>
         Ok(await conversations.GetUnreadCountsAsync(currentUser.CompanyId!, currentUser.UserId!, ct));
 
     [HttpGet("{id}")]
+    [ProducesResponseType<ConversationDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(string id, CancellationToken ct) =>
         Ok(await conversations.GetAsync(currentUser.CompanyId!, currentUser.UserId!, id, ct));
 
@@ -53,16 +57,19 @@ public class ConversationsController(
 
     // before = older page, after = newer page, around = window centred on one message (jump to a pinned / replied / searched message).
     [HttpGet("{id}/messages")]
+    [ProducesResponseType<MessagePageDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Messages(string id, [FromQuery] string? before, [FromQuery] string? around, [FromQuery] string? after, [FromQuery] int limit = 50, CancellationToken ct = default) =>
         Ok(await conversations.ListMessagesAsync(currentUser.CompanyId!, currentUser.UserId!, id, before, limit, around, after, ct));
 
     // Search inside ONE conversation (newest first). Each hit carries jumpTo = the value for ?around= above.
     [HttpGet("{id}/messages/search")]
+    [ProducesResponseType<MessageSearchPageDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> SearchMessages(string id, [FromQuery] string? q, [FromQuery] string? cursor, [FromQuery] int limit = 20, CancellationToken ct = default) =>
         Ok(await conversations.SearchMessagesAsync(currentUser.CompanyId!, currentUser.UserId!, id, q ?? string.Empty, cursor, limit, ct));
 
     // Unified send for every channel (text, reply, template, Telegram buttons; attachments arrive with Part E).
     [HttpPost("{id}/messages")]
+    [ProducesResponseType<MessageDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Send(string id, SendMessageRequest request, CancellationToken ct)
     {
         await sendValidator.ValidateAndThrowAppAsync(request, ct);
@@ -70,14 +77,17 @@ public class ConversationsController(
     }
 
     [HttpGet("{id}/pinned")]
+    [ProducesResponseType<IReadOnlyList<MessageDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Pinned(string id, CancellationToken ct) =>
         Ok(await actions.ListPinnedAsync(currentUser.ToChatActor(), id, ct));
 
     [HttpPost("{id}/read")]
+    [ProducesResponseType<ConversationReadResultDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> MarkRead(string id, [FromBody] MarkConversationReadRequest? request, CancellationToken ct) =>
         Ok(await conversations.MarkReadAsync(currentUser.CompanyId!, currentUser.UserId!, id, request ?? new MarkConversationReadRequest(), ct));
 
     [HttpPatch("{id}")]
+    [ProducesResponseType<ConversationDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(string id, UpdateConversationRequest request, CancellationToken ct)
     {
         await updateValidator.ValidateAndThrowAppAsync(request, ct);
@@ -87,6 +97,7 @@ public class ConversationsController(
     // Link this conversation (any channel) to an existing contact. Re-linking to another contact is allowed.
     [HttpPost("{id}/link-contact")]
     [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType<ConversationDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> LinkContact(string id, LinkConversationContactRequest request, CancellationToken ct)
     {
         await linkValidator.ValidateAndThrowAppAsync(request, ct);
@@ -96,6 +107,7 @@ public class ConversationsController(
     // Create a contact from the conversation's customer and link the conversation to it in one call.
     [HttpPost("{id}/create-contact")]
     [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType<ConversationContactDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> CreateContact(string id, CreateConversationContactRequest request, CancellationToken ct)
     {
         await createContactValidator.ValidateAndThrowAppAsync(request, ct);

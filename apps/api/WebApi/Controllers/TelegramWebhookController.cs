@@ -13,6 +13,7 @@ public class TelegramWebhookController(IBackgroundTaskQueue queue) : ControllerB
 {
     [HttpPost("{secret}")]
     [RequestSizeLimit(BusinessOS.WebApi.Webhooks.WebhookSecurity.MaxWebhookBodyBytes)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> Receive(string secret, CancellationToken ct)
     {
         // Telegram echoes the secret_token we registered via setWebhook back on every call in

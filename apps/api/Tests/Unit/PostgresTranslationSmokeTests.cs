@@ -37,6 +37,7 @@ public class PostgresTranslationSmokeTests
         var plain = await service.ListAsync(company.Id, user.Id, new QueryConversationsRequest(Limit: 1));
         var next = await service.ListAsync(company.Id, user.Id, new QueryConversationsRequest(Limit: 1, Cursor: plain.NextCursor));
         await service.GetUnreadCountsAsync(company.Id, user.Id);
+        await new PresenceService(db, new PresenceTracker()).ListUsersAsync(company.Id);
 
         foreach (var conversation in plain.Items.Concat(next.Items).Concat(page.Items))
         {
@@ -45,6 +46,16 @@ public class PostgresTranslationSmokeTests
             {
                 await service.ListMessagesAsync(company.Id, user.Id, conversation.Id, messages.NextBefore, 2);
             }
+
+            var around = messages.Items.FirstOrDefault();
+            if (around is not null)
+            {
+                await service.ListMessagesAsync(company.Id, user.Id, conversation.Id, null, 6, around.Id);
+                await service.ListMessagesAsync(company.Id, user.Id, conversation.Id, null, 6, null, around.Id);
+            }
+
+            await service.SearchMessagesAsync(company.Id, user.Id, conversation.Id, "a", null, 3);
+            await new PresenceService(db, new PresenceTracker()).GetConversationAsync(company.Id, conversation.Id);
 
             // Read-only on purpose: MarkRead writes, so it is covered by the SQLite tests only.
             await service.GetAsync(company.Id, user.Id, conversation.Id);

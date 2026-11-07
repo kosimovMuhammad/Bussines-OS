@@ -10,6 +10,7 @@ using BusinessOS.WebApi.Extensions;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using BusinessOS.Application.ViewModels.Activity;
 
 namespace BusinessOS.WebApi.Controllers;
 
@@ -28,18 +29,22 @@ public class DealsController(
     IValidator<BulkDeleteRequest> bulkDeleteValidator) : ControllerBase
 {
     [HttpGet]
+    [ProducesResponseType<IReadOnlyList<DealDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] QueryDealsRequest query, CancellationToken ct) =>
         Ok(await dealsService.ListAsync(currentUser.CompanyId!, query, ct));
 
     [HttpGet("{id}")]
+    [ProducesResponseType<DealDetailDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(string id, CancellationToken ct) =>
         Ok(await dealsService.GetAsync(currentUser.CompanyId!, id, ct));
 
     [HttpGet("{id}/timeline")]
+    [ProducesResponseType<IReadOnlyList<TimelineEventDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Timeline(string id, CancellationToken ct) =>
         Ok(await dealsService.GetTimelineAsync(currentUser.CompanyId!, id, ct));
 
     [HttpPost]
+    [ProducesResponseType<DealDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Create(CreateDealRequest request, CancellationToken ct)
     {
         await createValidator.ValidateAndThrowAppAsync(request, ct);
@@ -47,6 +52,7 @@ public class DealsController(
     }
 
     [HttpPatch("{id}")]
+    [ProducesResponseType<DealDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(string id, UpdateDealRequest request, CancellationToken ct)
     {
         await updateValidator.ValidateAndThrowAppAsync(request, ct);
@@ -54,6 +60,7 @@ public class DealsController(
     }
 
     [HttpPatch("{id}/stage")]
+    [ProducesResponseType<DealDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateStage(string id, UpdateDealStageRequest request, CancellationToken ct)
     {
         await updateStageValidator.ValidateAndThrowAppAsync(request, ct);
@@ -61,6 +68,7 @@ public class DealsController(
     }
 
     [HttpDelete("{id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Remove(string id, CancellationToken ct)
     {
         await dealsService.RemoveAsync(currentUser.CompanyId!, id, ct);
@@ -69,6 +77,7 @@ public class DealsController(
 
     [HttpPatch("{id}/archive")]
     [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Archive(string id, CancellationToken ct)
     {
         await archiveService.ArchiveAsync<Deal>(currentUser.CompanyId!, id, ct);
@@ -77,6 +86,7 @@ public class DealsController(
 
     [HttpPost("{id}/restore")]
     [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Restore(string id, CancellationToken ct)
     {
         await archiveService.RestoreAsync<Deal>(currentUser.CompanyId!, id, ct);
@@ -85,6 +95,7 @@ public class DealsController(
 
     [HttpPost("bulk-update")]
     [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType<BulkOperationResult>(StatusCodes.Status200OK)]
     public async Task<IActionResult> BulkUpdate(BulkUpdateDealsRequest request, CancellationToken ct)
     {
         await bulkUpdateValidator.ValidateAndThrowAppAsync(request, ct);
@@ -93,6 +104,7 @@ public class DealsController(
 
     [HttpPost("bulk-delete")]
     [RequireAction(PermissionAction.Delete)]
+    [ProducesResponseType<BulkOperationResult>(StatusCodes.Status200OK)]
     public async Task<IActionResult> BulkDelete(BulkDeleteRequest request, CancellationToken ct)
     {
         await bulkDeleteValidator.ValidateAndThrowAppAsync(request, ct);
@@ -100,6 +112,7 @@ public class DealsController(
     }
 
     [HttpGet("export")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> Export(CancellationToken ct)
     {
         var csv = await dealsService.ExportCsvAsync(currentUser.CompanyId!, ct);
@@ -108,6 +121,7 @@ public class DealsController(
 
     [HttpPost("import")]
     [RequireAction(PermissionAction.Create)]
+    [ProducesResponseType<ImportResultDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Import(CancellationToken ct)
     {
         using var reader = new StreamReader(Request.Body);

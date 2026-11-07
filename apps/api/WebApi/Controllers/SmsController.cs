@@ -19,13 +19,16 @@ namespace BusinessOS.WebApi.Controllers;
 public class SmsController(ISmsService sms, ICurrentUserContext currentUser, IValidator<ConnectSmsAccountRequest> connectValidator) : ControllerBase
 {
     [HttpGet("providers")]
+    [ProducesResponseType<IReadOnlyList<SmsProviderDto>>(StatusCodes.Status200OK)]
     public IActionResult Providers() => Ok(sms.ListProviders());
 
     [HttpGet("accounts")]
+    [ProducesResponseType<IReadOnlyList<SmsAccountDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Accounts(CancellationToken ct) =>
         Ok(await sms.ListAccountsAsync(currentUser.CompanyId!, ct));
 
     [HttpPost("accounts")]
+    [ProducesResponseType<SmsAccountDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Connect(ConnectSmsAccountRequest request, CancellationToken ct)
     {
         RequireSupervisor();
@@ -34,6 +37,7 @@ public class SmsController(ISmsService sms, ICurrentUserContext currentUser, IVa
     }
 
     [HttpDelete("accounts/{id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Disconnect(string id, CancellationToken ct)
     {
         RequireSupervisor();

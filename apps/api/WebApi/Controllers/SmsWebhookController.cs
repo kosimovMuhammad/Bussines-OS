@@ -15,6 +15,7 @@ namespace BusinessOS.WebApi.Controllers;
 public class SmsWebhookController(IBackgroundTaskQueue queue) : ControllerBase
 {
     [HttpPost("{secret}")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> Receive(string secret, CancellationToken ct)
     {
         using var reader = new StreamReader(Request.Body, Encoding.UTF8);

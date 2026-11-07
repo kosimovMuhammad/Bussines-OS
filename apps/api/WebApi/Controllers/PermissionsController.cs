@@ -21,10 +21,12 @@ public class PermissionsController(
     IValidator<UpdatePermissionRequest> updateValidator) : ControllerBase
 {
     [HttpGet]
+    [ProducesResponseType<IReadOnlyList<PermissionDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] string? module, CancellationToken ct) =>
         Ok(await permissionsService.ListAsync(module, ct));
 
     [HttpGet("{id}")]
+    [ProducesResponseType<PermissionDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(string id, CancellationToken ct) =>
         Ok(await permissionsService.GetAsync(id, ct));
 
@@ -34,6 +36,7 @@ public class PermissionsController(
     // PermissionsService.EnsurePlatformAdminAsync, same pattern as PlansController.
     [HttpPost]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType<PermissionDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Create(CreatePermissionRequest request, CancellationToken ct)
     {
         await createValidator.ValidateAndThrowAppAsync(request, ct);
@@ -42,6 +45,7 @@ public class PermissionsController(
 
     [HttpPatch("{id}")]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType<PermissionDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(string id, UpdatePermissionRequest request, CancellationToken ct)
     {
         await updateValidator.ValidateAndThrowAppAsync(request, ct);
@@ -50,6 +54,7 @@ public class PermissionsController(
 
     [HttpDelete("{id}")]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Remove(string id, CancellationToken ct)
     {
         await permissionsService.RemoveAsync(currentUser.UserId!, id, ct);

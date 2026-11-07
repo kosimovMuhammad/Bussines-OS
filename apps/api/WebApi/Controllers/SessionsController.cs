@@ -4,6 +4,7 @@ using BusinessOS.Application.Services;
 using BusinessOS.WebApi.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using BusinessOS.Application.ViewModels.Sessions;
 
 namespace BusinessOS.WebApi.Controllers;
 
@@ -20,6 +21,7 @@ public class SessionsController(
     private const string RefreshCookieName = "refresh_token";
 
     [HttpGet]
+    [ProducesResponseType<IReadOnlyList<SessionDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(CancellationToken ct) =>
         Ok(await sessionsService.ListAsync(currentUser.UserId!, CurrentSessionId(), ct));
 
@@ -28,6 +30,7 @@ public class SessionsController(
     // as AuthController.LogoutAll and Users/:id/assignment.
     [HttpDelete("{id}")]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Revoke(string id, CancellationToken ct)
     {
         await sessionsService.RevokeAsync(currentUser.UserId!, id, ct);
@@ -38,6 +41,7 @@ public class SessionsController(
     // reuses AuthService.LogoutAllAsync rather than re-implementing session revocation.
     [HttpDelete("logout-all")]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> LogoutAll(CancellationToken ct)
     {
         await authService.LogoutAllAsync(currentUser.CompanyId!, currentUser.UserId!, ct);

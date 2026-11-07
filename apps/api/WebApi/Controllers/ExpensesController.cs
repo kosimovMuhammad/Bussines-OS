@@ -8,6 +8,7 @@ using BusinessOS.WebApi.Extensions;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using BusinessOS.Application.ViewModels;
 
 namespace BusinessOS.WebApi.Controllers;
 
@@ -23,14 +24,17 @@ public class ExpensesController(
     IValidator<UpdateExpenseRequest> updateValidator) : ControllerBase
 {
     [HttpGet]
+    [ProducesResponseType<PagedResult<ExpenseDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] QueryExpensesRequest query, CancellationToken ct) =>
         Ok(await expensesService.ListAsync(currentUser.CompanyId!, query, ct));
 
     [HttpGet("{id}")]
+    [ProducesResponseType<ExpenseDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(string id, CancellationToken ct) =>
         Ok(await expensesService.GetAsync(currentUser.CompanyId!, id, ct));
 
     [HttpPost]
+    [ProducesResponseType<ExpenseDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Create(CreateExpenseRequest request, CancellationToken ct)
     {
         await createValidator.ValidateAndThrowAppAsync(request, ct);
@@ -38,6 +42,7 @@ public class ExpensesController(
     }
 
     [HttpPatch("{id}")]
+    [ProducesResponseType<ExpenseDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(string id, UpdateExpenseRequest request, CancellationToken ct)
     {
         await updateValidator.ValidateAndThrowAppAsync(request, ct);
@@ -45,6 +50,7 @@ public class ExpensesController(
     }
 
     [HttpDelete("{id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Remove(string id, CancellationToken ct)
     {
         await expensesService.RemoveAsync(currentUser.CompanyId!, id, ct);
@@ -53,6 +59,7 @@ public class ExpensesController(
 
     [HttpPatch("{id}/archive")]
     [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Archive(string id, CancellationToken ct)
     {
         await archiveService.ArchiveAsync<Expense>(currentUser.CompanyId!, id, ct);
@@ -61,6 +68,7 @@ public class ExpensesController(
 
     [HttpPost("{id}/restore")]
     [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Restore(string id, CancellationToken ct)
     {
         await archiveService.RestoreAsync<Expense>(currentUser.CompanyId!, id, ct);

@@ -8,6 +8,7 @@ using BusinessOS.WebApi.Extensions;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using BusinessOS.Application.ViewModels;
 
 namespace BusinessOS.WebApi.Controllers;
 
@@ -23,14 +24,17 @@ public class PurchaseOrdersController(
     IValidator<UpdatePurchaseOrderRequest> updateValidator) : ControllerBase
 {
     [HttpGet]
+    [ProducesResponseType<PagedResult<PurchaseOrderDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] QueryPurchaseOrdersRequest query, CancellationToken ct) =>
         Ok(await purchaseOrdersService.ListAsync(currentUser.CompanyId!, query, ct));
 
     [HttpGet("{id}")]
+    [ProducesResponseType<PurchaseOrderDetailDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(string id, CancellationToken ct) =>
         Ok(await purchaseOrdersService.GetAsync(currentUser.CompanyId!, id, ct));
 
     [HttpPost]
+    [ProducesResponseType<PurchaseOrderDetailDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Create(CreatePurchaseOrderRequest request, CancellationToken ct)
     {
         await createValidator.ValidateAndThrowAppAsync(request, ct);
@@ -38,6 +42,7 @@ public class PurchaseOrdersController(
     }
 
     [HttpPatch("{id}")]
+    [ProducesResponseType<PurchaseOrderDetailDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(string id, UpdatePurchaseOrderRequest request, CancellationToken ct)
     {
         await updateValidator.ValidateAndThrowAppAsync(request, ct);
@@ -45,6 +50,7 @@ public class PurchaseOrdersController(
     }
 
     [HttpDelete("{id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Remove(string id, CancellationToken ct)
     {
         await purchaseOrdersService.RemoveAsync(currentUser.CompanyId!, id, ct);
@@ -53,6 +59,7 @@ public class PurchaseOrdersController(
 
     [HttpPatch("{id}/archive")]
     [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Archive(string id, CancellationToken ct)
     {
         await archiveService.ArchiveAsync<PurchaseOrder>(currentUser.CompanyId!, id, ct);
@@ -61,6 +68,7 @@ public class PurchaseOrdersController(
 
     [HttpPost("{id}/restore")]
     [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Restore(string id, CancellationToken ct)
     {
         await archiveService.RestoreAsync<PurchaseOrder>(currentUser.CompanyId!, id, ct);

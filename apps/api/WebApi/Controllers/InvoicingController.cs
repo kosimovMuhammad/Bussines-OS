@@ -7,6 +7,7 @@ using BusinessOS.WebApi.Extensions;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using BusinessOS.Application.ViewModels;
 
 namespace BusinessOS.WebApi.Controllers;
 
@@ -23,14 +24,17 @@ public class InvoicingController(
     IValidator<CreatePaymentRequest> createPaymentValidator) : ControllerBase
 {
     [HttpGet]
+    [ProducesResponseType<PagedResult<InvoiceDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] QueryInvoicesRequest query, CancellationToken ct) =>
         Ok(await invoicingService.ListAsync(currentUser.CompanyId!, query, ct));
 
     [HttpGet("{id}")]
+    [ProducesResponseType<InvoiceDetailDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(string id, CancellationToken ct) =>
         Ok(await invoicingService.GetAsync(currentUser.CompanyId!, id, ct));
 
     [HttpPost]
+    [ProducesResponseType<InvoiceDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Create(CreateInvoiceRequest request, CancellationToken ct)
     {
         await createValidator.ValidateAndThrowAppAsync(request, ct);
@@ -38,6 +42,7 @@ public class InvoicingController(
     }
 
     [HttpPatch("{id}")]
+    [ProducesResponseType<InvoiceDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(string id, UpdateInvoiceRequest request, CancellationToken ct)
     {
         await updateValidator.ValidateAndThrowAppAsync(request, ct);
@@ -45,6 +50,7 @@ public class InvoicingController(
     }
 
     [HttpPatch("{id}/status")]
+    [ProducesResponseType<InvoiceDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateStatus(string id, UpdateInvoiceStatusRequest request, CancellationToken ct)
     {
         await updateStatusValidator.ValidateAndThrowAppAsync(request, ct);
@@ -52,6 +58,7 @@ public class InvoicingController(
     }
 
     [HttpDelete("{id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Remove(string id, CancellationToken ct)
     {
         await invoicingService.RemoveAsync(currentUser.CompanyId!, id, ct);
@@ -59,10 +66,12 @@ public class InvoicingController(
     }
 
     [HttpGet("{id}/payments")]
+    [ProducesResponseType<IReadOnlyList<PaymentDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ListPayments(string id, CancellationToken ct) =>
         Ok(await invoicingService.ListPaymentsAsync(currentUser.CompanyId!, id, ct));
 
     [HttpPost("{id}/payments")]
+    [ProducesResponseType<PaymentDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> AddPayment(string id, CreatePaymentRequest request, CancellationToken ct)
     {
         await createPaymentValidator.ValidateAndThrowAppAsync(request, ct);

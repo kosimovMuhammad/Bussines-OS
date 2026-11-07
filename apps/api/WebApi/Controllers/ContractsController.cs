@@ -8,6 +8,7 @@ using BusinessOS.WebApi.Extensions;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using BusinessOS.Application.ViewModels;
 
 namespace BusinessOS.WebApi.Controllers;
 
@@ -23,14 +24,17 @@ public class ContractsController(
     IValidator<UpdateContractRequest> updateValidator) : ControllerBase
 {
     [HttpGet]
+    [ProducesResponseType<PagedResult<ContractDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] QueryContractsRequest query, CancellationToken ct) =>
         Ok(await contractsService.ListAsync(currentUser.CompanyId!, query, ct));
 
     [HttpGet("{id}")]
+    [ProducesResponseType<ContractDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(string id, CancellationToken ct) =>
         Ok(await contractsService.GetAsync(currentUser.CompanyId!, id, ct));
 
     [HttpPost]
+    [ProducesResponseType<ContractDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Create(CreateContractRequest request, CancellationToken ct)
     {
         await createValidator.ValidateAndThrowAppAsync(request, ct);
@@ -38,6 +42,7 @@ public class ContractsController(
     }
 
     [HttpPatch("{id}")]
+    [ProducesResponseType<ContractDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(string id, UpdateContractRequest request, CancellationToken ct)
     {
         await updateValidator.ValidateAndThrowAppAsync(request, ct);
@@ -45,6 +50,7 @@ public class ContractsController(
     }
 
     [HttpDelete("{id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Remove(string id, CancellationToken ct)
     {
         await contractsService.RemoveAsync(currentUser.CompanyId!, id, ct);
@@ -53,11 +59,13 @@ public class ContractsController(
 
     [HttpPost("{id}/sign")]
     [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType<ContractDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Sign(string id, CancellationToken ct) =>
         Ok(await contractsService.SignAsync(currentUser.CompanyId!, currentUser.UserId!, id, GetClientIp(), ct));
 
     [HttpPatch("{id}/archive")]
     [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Archive(string id, CancellationToken ct)
     {
         await archiveService.ArchiveAsync<Contract>(currentUser.CompanyId!, id, ct);
@@ -66,6 +74,7 @@ public class ContractsController(
 
     [HttpPost("{id}/restore")]
     [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Restore(string id, CancellationToken ct)
     {
         await archiveService.RestoreAsync<Contract>(currentUser.CompanyId!, id, ct);

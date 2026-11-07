@@ -22,14 +22,17 @@ public class CalendarController(
     IValidator<UpdateMeetingStatusRequest> updateStatusValidator) : ControllerBase
 {
     [HttpGet]
+    [ProducesResponseType<IReadOnlyList<MeetingDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] QueryMeetingsRequest query, CancellationToken ct) =>
         Ok(await calendarService.ListAsync(currentUser.CompanyId!, currentUser.UserId!, currentUser.Role!.Value, query, ct));
 
     [HttpGet("{id}")]
+    [ProducesResponseType<MeetingDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(string id, CancellationToken ct) =>
         Ok(await calendarService.GetAsync(currentUser.CompanyId!, id, ct));
 
     [HttpPost]
+    [ProducesResponseType<MeetingDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Create(CreateMeetingRequest request, CancellationToken ct)
     {
         await createValidator.ValidateAndThrowAppAsync(request, ct);
@@ -37,6 +40,7 @@ public class CalendarController(
     }
 
     [HttpPatch("{id}")]
+    [ProducesResponseType<MeetingDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(string id, UpdateMeetingRequest request, CancellationToken ct)
     {
         await updateValidator.ValidateAndThrowAppAsync(request, ct);
@@ -44,6 +48,7 @@ public class CalendarController(
     }
 
     [HttpPatch("{id}/status")]
+    [ProducesResponseType<MeetingDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateStatus(string id, UpdateMeetingStatusRequest request, CancellationToken ct)
     {
         await updateStatusValidator.ValidateAndThrowAppAsync(request, ct);
@@ -51,6 +56,7 @@ public class CalendarController(
     }
 
     [HttpDelete("{id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Remove(string id, CancellationToken ct)
     {
         await calendarService.RemoveAsync(currentUser.CompanyId!, id, ct);

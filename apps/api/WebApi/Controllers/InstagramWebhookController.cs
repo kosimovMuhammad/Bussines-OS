@@ -22,6 +22,7 @@ public class InstagramWebhookController(
     ILogger<InstagramWebhookController> logger) : ControllerBase
 {
     [HttpGet]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     public IActionResult Verify(
         [FromQuery(Name = "hub.mode")] string? mode,
         [FromQuery(Name = "hub.verify_token")] string? verifyToken,
@@ -37,6 +38,7 @@ public class InstagramWebhookController(
 
     [HttpPost]
     [RequestSizeLimit(WebhookSecurity.MaxWebhookBodyBytes)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> Receive(CancellationToken ct)
     {
         var rawBytes = await WebhookSecurity.ReadBodyAsync(Request, ct);

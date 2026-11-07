@@ -8,6 +8,7 @@ using BusinessOS.WebApi.Extensions;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using BusinessOS.Application.ViewModels;
 
 namespace BusinessOS.WebApi.Controllers;
 
@@ -23,14 +24,17 @@ public class ProductsController(
     IValidator<UpdateProductRequest> updateValidator) : ControllerBase
 {
     [HttpGet]
+    [ProducesResponseType<PagedResult<ProductDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] QueryProductsRequest query, CancellationToken ct) =>
         Ok(await productsService.ListAsync(currentUser.CompanyId!, query, ct));
 
     [HttpGet("{id}")]
+    [ProducesResponseType<ProductDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(string id, CancellationToken ct) =>
         Ok(await productsService.GetAsync(currentUser.CompanyId!, id, ct));
 
     [HttpPost]
+    [ProducesResponseType<ProductDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Create(CreateProductRequest request, CancellationToken ct)
     {
         await createValidator.ValidateAndThrowAppAsync(request, ct);
@@ -38,6 +42,7 @@ public class ProductsController(
     }
 
     [HttpPatch("{id}")]
+    [ProducesResponseType<ProductDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(string id, UpdateProductRequest request, CancellationToken ct)
     {
         await updateValidator.ValidateAndThrowAppAsync(request, ct);
@@ -45,6 +50,7 @@ public class ProductsController(
     }
 
     [HttpDelete("{id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Remove(string id, CancellationToken ct)
     {
         await productsService.RemoveAsync(currentUser.CompanyId!, id, ct);
@@ -53,6 +59,7 @@ public class ProductsController(
 
     [HttpPatch("{id}/archive")]
     [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Archive(string id, CancellationToken ct)
     {
         await archiveService.ArchiveAsync<Product>(currentUser.CompanyId!, id, ct);
@@ -61,6 +68,7 @@ public class ProductsController(
 
     [HttpPost("{id}/restore")]
     [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Restore(string id, CancellationToken ct)
     {
         await archiveService.RestoreAsync<Product>(currentUser.CompanyId!, id, ct);

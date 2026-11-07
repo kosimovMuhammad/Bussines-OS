@@ -12,6 +12,8 @@ using BusinessOS.WebApi.Extensions;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using BusinessOS.Application.ViewModels;
+using BusinessOS.Application.ViewModels.Files;
 
 namespace BusinessOS.WebApi.Controllers;
 
@@ -39,6 +41,7 @@ public class UsersController(
 {
     [HttpGet("me")]
     [RequireModule(ModuleName.Profile)]
+    [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetMe(CancellationToken ct) =>
         Ok(await usersService.GetMeAsync(currentUser.UserId!, ct));
 
@@ -48,6 +51,7 @@ public class UsersController(
     [HttpPatch("me")]
     [RequireModule(ModuleName.Profile)]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateMe(UpdateUserRequest request, CancellationToken ct)
     {
         await updateUserValidator.ValidateAndThrowAppAsync(request, ct);
@@ -60,21 +64,23 @@ public class UsersController(
     [HttpPost("me/set-password")]
     [RequireModule(ModuleName.Profile)]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType<SuccessDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> SetPassword(SetPasswordRequest request, CancellationToken ct)
     {
         await setPasswordValidator.ValidateAndThrowAppAsync(request, ct);
         await usersService.SetPasswordAsync(currentUser.UserId!, request, ct);
-        return Ok(new { success = true });
+        return Ok(new SuccessDto(true));
     }
 
     [HttpPost("me/change-password")]
     [RequireModule(ModuleName.Profile)]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType<SuccessDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ChangePassword(ChangePasswordRequest request, CancellationToken ct)
     {
         await changePasswordValidator.ValidateAndThrowAppAsync(request, ct);
         await usersService.ChangePasswordAsync(currentUser.UserId!, request, ct);
-        return Ok(new { success = true });
+        return Ok(new SuccessDto(true));
     }
 
     // Dedicated presign/confirm pair for the user's own avatar/cover - cleaner than routing
@@ -84,6 +90,7 @@ public class UsersController(
     [HttpPost("me/media/presign")]
     [RequireModule(ModuleName.Profile)]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType<PresignUploadResponse>(StatusCodes.Status200OK)]
     public async Task<IActionResult> PresignProfileMedia(PresignProfileMediaRequest request, CancellationToken ct)
     {
         await presignProfileMediaValidator.ValidateAndThrowAppAsync(request, ct);
@@ -93,6 +100,7 @@ public class UsersController(
     [HttpPost("me/media/confirm")]
     [RequireModule(ModuleName.Profile)]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ConfirmProfileMedia(ConfirmProfileMediaRequest request, CancellationToken ct)
     {
         await confirmProfileMediaValidator.ValidateAndThrowAppAsync(request, ct);
@@ -102,6 +110,7 @@ public class UsersController(
     [HttpDelete("me/media")]
     [RequireModule(ModuleName.Profile)]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> RemoveProfileMedia([FromQuery] ProfileMediaTarget target, CancellationToken ct) =>
         Ok(await usersService.RemoveProfileMediaAsync(currentUser.UserId!, target, ct));
 
@@ -109,16 +118,18 @@ public class UsersController(
     [HttpPost("me/request-email-change")]
     [RequireModule(ModuleName.Profile)]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType<SuccessDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> RequestEmailChange(RequestEmailChangeRequest request, CancellationToken ct)
     {
         await requestEmailChangeValidator.ValidateAndThrowAppAsync(request, ct);
         await usersService.RequestEmailChangeAsync(currentUser.UserId!, request, ct);
-        return Ok(new { success = true });
+        return Ok(new SuccessDto(true));
     }
 
     [HttpPost("me/confirm-email-change")]
     [RequireModule(ModuleName.Profile)]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ConfirmEmailChange(ConfirmEmailChangeRequest request, CancellationToken ct)
     {
         await confirmEmailChangeValidator.ValidateAndThrowAppAsync(request, ct);
@@ -127,32 +138,38 @@ public class UsersController(
 
     [HttpGet("me/login-history")]
     [RequireModule(ModuleName.Profile)]
+    [ProducesResponseType<PagedResult<LoginHistoryDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetMyLoginHistory([FromQuery] QueryLoginHistoryRequest query, CancellationToken ct) =>
         Ok(await usersService.GetMyLoginHistoryAsync(currentUser.UserId!, query, ct));
 
     [HttpGet("me/security-history")]
     [RequireModule(ModuleName.Profile)]
+    [ProducesResponseType<PagedResult<AuditLogDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetMySecurityHistory([FromQuery] QueryAuditLogRequest query, CancellationToken ct) =>
         Ok(await auditLogService.GetSecurityHistoryAsync(currentUser.CompanyId!, currentUser.UserId!, query, ct));
 
     [HttpGet]
     [RequireModule(ModuleName.Users)]
+    [ProducesResponseType<IReadOnlyList<UserDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(CancellationToken ct) =>
         Ok(await usersService.ListAsync(currentUser.CompanyId!, ct));
 
     [HttpGet("{id}")]
     [RequireModule(ModuleName.Users)]
+    [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetOne(string id, CancellationToken ct) =>
         Ok(await usersService.GetOneAsync(currentUser.CompanyId!, id, ct));
 
     [HttpGet("{id}/login-history")]
     [RequireModule(ModuleName.Users)]
+    [ProducesResponseType<PagedResult<LoginHistoryDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetLoginHistory(string id, [FromQuery] QueryLoginHistoryRequest query, CancellationToken ct) =>
         Ok(await usersService.GetLoginHistoryAsync(currentUser.CompanyId!, currentUser.Role!.Value, id, query, ct));
 
     [HttpPost("invite")]
     [RequireModule(ModuleName.Users)]
     [Authorize]
+    [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Invite(InviteUserRequest request, CancellationToken ct)
     {
         await inviteUserValidator.ValidateAndThrowAppAsync(request, ct);
@@ -162,6 +179,7 @@ public class UsersController(
     [HttpPost("bulk-invite")]
     [RequireModule(ModuleName.Users)]
     [Authorize]
+    [ProducesResponseType<BulkInviteResult>(StatusCodes.Status200OK)]
     public async Task<IActionResult> BulkInvite(BulkInviteUsersRequest request, CancellationToken ct)
     {
         await bulkInviteValidator.ValidateAndThrowAppAsync(request, ct);
@@ -170,6 +188,7 @@ public class UsersController(
 
     [HttpGet("export")]
     [RequireModule(ModuleName.Users)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> Export(CancellationToken ct)
     {
         var csv = await usersService.ExportCsvAsync(currentUser.CompanyId!, ct);
@@ -179,6 +198,7 @@ public class UsersController(
     [HttpPost("import")]
     [RequireModule(ModuleName.Users)]
     [Authorize]
+    [ProducesResponseType<ImportResultDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Import(CancellationToken ct)
     {
         using var reader = new StreamReader(Request.Body);
@@ -189,12 +209,14 @@ public class UsersController(
     [HttpPost("{id}/resend-invite")]
     [RequireModule(ModuleName.Users)]
     [Authorize]
+    [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ResendInvite(string id, CancellationToken ct) =>
         Ok(await usersService.ResendInviteAsync(currentUser.CompanyId!, id, ct));
 
     [HttpPatch("{id}")]
     [RequireModule(ModuleName.Users)]
     [Authorize]
+    [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(string id, UpdateUserRequest request, CancellationToken ct)
     {
         await updateUserValidator.ValidateAndThrowAppAsync(request, ct);
@@ -204,6 +226,7 @@ public class UsersController(
     [HttpPatch("{id}/role")]
     [RequireModule(ModuleName.Users)]
     [Authorize]
+    [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> UpdateRole(string id, UpdateRoleRequest request, CancellationToken ct)
     {
         await updateRoleValidator.ValidateAndThrowAppAsync(request, ct);
@@ -213,6 +236,7 @@ public class UsersController(
     [HttpDelete("{id}")]
     [RequireModule(ModuleName.Users)]
     [Authorize]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Remove(string id, CancellationToken ct)
     {
         await usersService.RemoveAsync(currentUser.CompanyId!, currentUser.UserId!, id, ct);
@@ -221,11 +245,13 @@ public class UsersController(
 
     [HttpGet("{id}/permissions")]
     [RequireModule(ModuleName.Users)]
+    [ProducesResponseType<EffectivePermissionsDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetPermissions(string id, CancellationToken ct) =>
         Ok(await permissionsService.GetEffectivePermissionsAsync(currentUser.CompanyId!, id, ct));
 
     [HttpPatch("{id}/permissions")]
     [RequireModule(ModuleName.Users)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> UpdatePermissions(string id, UpdateUserPermissionsRequest request, CancellationToken ct)
     {
         await updateUserPermissionsValidator.ValidateAndThrowAppAsync(request, ct);
@@ -240,6 +266,7 @@ public class UsersController(
     [HttpPatch("{id}/assignment")]
     [RequireModule(ModuleName.Users)]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> UpdateAssignment(string id, UpdateAssignmentRequest request, CancellationToken ct)
     {
         await updateAssignmentValidator.ValidateAndThrowAppAsync(request, ct);

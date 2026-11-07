@@ -22,14 +22,17 @@ public class TeamsController(
     IValidator<AddTeamMemberRequest> addMemberValidator) : ControllerBase
 {
     [HttpGet]
+    [ProducesResponseType<IReadOnlyList<TeamDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(CancellationToken ct) =>
         Ok(await organizationService.ListTeamsAsync(currentUser.CompanyId!, ct));
 
     [HttpGet("{id}")]
+    [ProducesResponseType<TeamDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(string id, CancellationToken ct) =>
         Ok(await organizationService.GetTeamAsync(currentUser.CompanyId!, id, ct));
 
     [HttpPost]
+    [ProducesResponseType<TeamDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Create(CreateTeamRequest request, CancellationToken ct)
     {
         await createValidator.ValidateAndThrowAppAsync(request, ct);
@@ -37,6 +40,7 @@ public class TeamsController(
     }
 
     [HttpPut("{id}")]
+    [ProducesResponseType<TeamDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(string id, UpdateTeamRequest request, CancellationToken ct)
     {
         await updateValidator.ValidateAndThrowAppAsync(request, ct);
@@ -44,6 +48,7 @@ public class TeamsController(
     }
 
     [HttpDelete("{id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Remove(string id, CancellationToken ct)
     {
         await organizationService.RemoveTeamAsync(currentUser.CompanyId!, id, ct);
@@ -51,10 +56,12 @@ public class TeamsController(
     }
 
     [HttpGet("{id}/members")]
+    [ProducesResponseType<IReadOnlyList<TeamMemberDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ListMembers(string id, CancellationToken ct) =>
         Ok(await organizationService.ListTeamMembersAsync(currentUser.CompanyId!, id, ct));
 
     [HttpPost("{id}/members")]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> AddMember(string id, AddTeamMemberRequest request, CancellationToken ct)
     {
         await addMemberValidator.ValidateAndThrowAppAsync(request, ct);
@@ -63,6 +70,7 @@ public class TeamsController(
     }
 
     [HttpDelete("{id}/members/{userId}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> RemoveMember(string id, string userId, CancellationToken ct)
     {
         await organizationService.RemoveTeamMemberAsync(currentUser.CompanyId!, id, userId, ct);

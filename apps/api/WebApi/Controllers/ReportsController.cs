@@ -31,21 +31,25 @@ public class ReportsController(
 {
     [HttpGet]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType<IReadOnlyList<ReportDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(CancellationToken ct) =>
         Ok(await reportService.ListAsync(currentUser.CompanyId!, ct));
 
     [HttpPost]
     [RequireAction(PermissionAction.Create)]
+    [ProducesResponseType<ReportDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Create(CreateReportRequest request, CancellationToken ct) =>
         Ok(await reportService.CreateAsync(currentUser.CompanyId!, currentUser.UserId, request, ct));
 
     [HttpGet("{id}/run")]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType<ReportRunResultDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Run(string id, CancellationToken ct) =>
         Ok(await reportService.RunAsync(currentUser.CompanyId!, id, ct));
 
     [HttpDelete("{id}")]
     [RequireAction(PermissionAction.Delete)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Delete(string id, CancellationToken ct)
     {
         await reportService.DeleteAsync(currentUser.CompanyId!, id, ct);
@@ -54,6 +58,7 @@ public class ReportsController(
 
     [HttpGet("employee-performance")]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType<IReadOnlyList<EmployeePerformanceDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> EmployeePerformance([FromQuery] string? userId, [FromQuery] DateTime? from, [FromQuery] DateTime? to, CancellationToken ct)
     {
         if (currentUser.Role is null)
@@ -67,21 +72,25 @@ public class ReportsController(
 
     [HttpGet("revenue")]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType<RevenueReportDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Revenue([FromQuery] DateTime? from, [FromQuery] DateTime? to, [FromQuery] string groupBy = "month", CancellationToken ct = default) =>
         Ok(await revenueReportService.GetAsync(currentUser.CompanyId!, from, to, groupBy, ct));
 
     [HttpGet("sales")]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType<SalesReportDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Sales([FromQuery] DateTime? from, [FromQuery] DateTime? to, CancellationToken ct) =>
         Ok(await dashboardReportsService.GetSalesAsync(currentUser.CompanyId!, from, to, ct));
 
     [HttpGet("tasks")]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType<TasksReportDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Tasks([FromQuery] DateTime? from, [FromQuery] DateTime? to, CancellationToken ct) =>
         Ok(await dashboardReportsService.GetTasksAsync(currentUser.CompanyId!, from, to, ct));
 
     [HttpGet("customers")]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType<CustomersReportDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Customers([FromQuery] DateTime? from, [FromQuery] DateTime? to, CancellationToken ct) =>
         Ok(await dashboardReportsService.GetCustomersAsync(currentUser.CompanyId!, from, to, ct));
 
@@ -90,6 +99,7 @@ public class ReportsController(
     // both routes; nothing in this codebase depended on removing the older one).
     [HttpGet("employees")]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType<IReadOnlyList<EmployeePerformanceDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Employees([FromQuery] string? userId, [FromQuery] DateTime? from, [FromQuery] DateTime? to, CancellationToken ct)
     {
         if (currentUser.Role is null)
@@ -102,6 +112,7 @@ public class ReportsController(
 
     [HttpGet("export")]
     [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> Export([FromQuery] string type, [FromQuery] DateTime? from, [FromQuery] DateTime? to, CancellationToken ct)
     {
         if (currentUser.Role is null)

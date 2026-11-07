@@ -28,10 +28,12 @@ public class InstagramController(
     IValidator<LinkInstagramConversationToContactRequest> linkValidator) : ControllerBase
 {
     [HttpGet("accounts")]
+    [ProducesResponseType<IReadOnlyList<InstagramAccountDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ListAccounts(CancellationToken ct) =>
         Ok(await instagramService.ListAccountsAsync(currentUser.CompanyId!, ct));
 
     [HttpPost("accounts")]
+    [ProducesResponseType<InstagramAccountDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ConnectAccount(ConnectInstagramAccountRequest request, CancellationToken ct)
     {
         await connectValidator.ValidateAndThrowAppAsync(request, ct);
@@ -41,10 +43,12 @@ public class InstagramController(
     // `locale` (en/ru/tj) is signed into the OAuth state so the callback can send the user back to
     // /{locale}/instagram in the language they started in. Unknown values fall back to "en".
     [HttpGet("connect")]
+    [ProducesResponseType<OAuthUrlDto>(StatusCodes.Status200OK)]
     public IActionResult Connect([FromQuery] string? locale) =>
         Ok(new OAuthUrlDto(instagramService.GetAuthUrl(currentUser.UserId!, currentUser.CompanyId!, locale)));
 
     [HttpDelete("accounts/{id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> DisconnectAccount(string id, CancellationToken ct)
     {
         await instagramService.DisconnectAccountAsync(currentUser.CompanyId!, currentUser.UserId!, id, ct);
@@ -56,6 +60,7 @@ public class InstagramController(
     [HttpPost("deauthorize")]
     [AllowAnonymous]
     [RequestSizeLimit(16 * 1024)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> Deauthorize([FromForm(Name = "signed_request")] string? signedRequest, CancellationToken ct)
     {
         if (!MetaSignedRequest.TryGetUserId(signedRequest, configuration["INSTAGRAM_APP_SECRET"], out var userId))
@@ -73,6 +78,7 @@ public class InstagramController(
     [HttpPost("data-deletion")]
     [AllowAnonymous]
     [RequestSizeLimit(16 * 1024)]
+    [ProducesResponseType(StatusCodes.Status200OK)]
     public async Task<IActionResult> DataDeletion([FromForm(Name = "signed_request")] string? signedRequest, CancellationToken ct)
     {
         var appSecret = configuration["INSTAGRAM_APP_SECRET"];
@@ -120,6 +126,7 @@ public class InstagramController(
     // own translated text) plus a human `message`. Internal exception text is never exposed.
     [HttpGet("connect/callback")]
     [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status302Found)]
     public async Task<IActionResult> ConnectCallback(
         [FromQuery] string? code,
         [FromQuery] string? state,
@@ -175,18 +182,21 @@ public class InstagramController(
         Redirect($"{pageUrl}?connected=false&error={Uri.EscapeDataString(errorCode)}&message={Uri.EscapeDataString(message)}");
 
     [HttpPost("send")]
+    [ProducesResponseType<SuccessDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Send(SendInstagramMessageRequest request, CancellationToken ct)
     {
         await sendValidator.ValidateAndThrowAppAsync(request, ct);
         await instagramService.SendAsync(currentUser.CompanyId!, request, ct);
-        return Ok(new { success = true });
+        return Ok(new SuccessDto(true));
     }
 
     [HttpGet("conversation-links")]
+    [ProducesResponseType<IReadOnlyList<InstagramConversationLinkDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ListConversationLinks([FromQuery] bool? onlyUnlinked, CancellationToken ct) =>
         Ok(await instagramService.ListConversationLinksAsync(currentUser.CompanyId!, onlyUnlinked, ct));
 
     [HttpPost("conversation-links/{id}/link-contact")]
+    [ProducesResponseType<InstagramConversationLinkDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> LinkConversationToContact(string id, LinkInstagramConversationToContactRequest request, CancellationToken ct)
     {
         await linkValidator.ValidateAndThrowAppAsync(request, ct);

@@ -8,6 +8,7 @@ using BusinessOS.WebApi.Extensions;
 using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using BusinessOS.Application.ViewModels;
 
 namespace BusinessOS.WebApi.Controllers;
 
@@ -23,14 +24,17 @@ public class SuppliersController(
     IValidator<UpdateSupplierRequest> updateValidator) : ControllerBase
 {
     [HttpGet]
+    [ProducesResponseType<PagedResult<SupplierDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] QuerySuppliersRequest query, CancellationToken ct) =>
         Ok(await suppliersService.ListAsync(currentUser.CompanyId!, query, ct));
 
     [HttpGet("{id}")]
+    [ProducesResponseType<SupplierDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(string id, CancellationToken ct) =>
         Ok(await suppliersService.GetAsync(currentUser.CompanyId!, id, ct));
 
     [HttpPost]
+    [ProducesResponseType<SupplierDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Create(CreateSupplierRequest request, CancellationToken ct)
     {
         await createValidator.ValidateAndThrowAppAsync(request, ct);
@@ -38,6 +42,7 @@ public class SuppliersController(
     }
 
     [HttpPatch("{id}")]
+    [ProducesResponseType<SupplierDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Update(string id, UpdateSupplierRequest request, CancellationToken ct)
     {
         await updateValidator.ValidateAndThrowAppAsync(request, ct);
@@ -45,6 +50,7 @@ public class SuppliersController(
     }
 
     [HttpDelete("{id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Remove(string id, CancellationToken ct)
     {
         await suppliersService.RemoveAsync(currentUser.CompanyId!, id, ct);
@@ -53,6 +59,7 @@ public class SuppliersController(
 
     [HttpPatch("{id}/archive")]
     [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Archive(string id, CancellationToken ct)
     {
         await archiveService.ArchiveAsync<Supplier>(currentUser.CompanyId!, id, ct);
@@ -61,6 +68,7 @@ public class SuppliersController(
 
     [HttpPost("{id}/restore")]
     [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
     public async Task<IActionResult> Restore(string id, CancellationToken ct)
     {
         await archiveService.RestoreAsync<Supplier>(currentUser.CompanyId!, id, ct);
