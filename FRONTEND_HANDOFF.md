@@ -147,6 +147,7 @@ is still emitted for every stored message. Richer events arrive with Part H.
 | `AddSmsAccounts` | `sms_accounts` table |
 | `AddInboundEmail` | mailbox sync cursor columns, email subject/html/Message-ID on communications |
 | `AddCallLogs` | `call_logs` table |
+| `AddUserLastSeenAt` | `users.lastSeenAt` (nullable) for presence |
 
 ## 6. Part D - message actions
 
@@ -327,3 +328,36 @@ Full description: `docs/CALLS.md`. Summary for the client:
 - `GET /calls/ice-servers` -> `{ iceServers, ttlSeconds, expiresAt }` for `RTCPeerConnection`. `GET /calls/history?withUserId=&before=&limit=` for the call list. A missed call also creates an in-app notification of type `MissedCall` (`relatedEntityType: "CallLog"`).
 - Calling customers on Telegram/Instagram/WhatsApp is not possible through their APIs.
 - Migration: `AddCallLogs` (`call_logs`).
+
+## 12. Round 2 - items from BACKEND_REQUESTS.md (2026-11-07)
+
+### Link a conversation to a contact (all channels) - request #2
+- `POST /conversations/{id}/link-contact` body `{ contactId }` -> `ConversationDto` (re-linking to another contact is allowed; idempotent for the same one). Telegram/Instagram threads also update their chat-link row, so the old `/telegram/chat-links/{id}/link-contact` and `/instagram/conversation-links/{id}/link-contact` keep working and stay consistent.
+- `POST /conversations/{id}/create-contact` body `{ firstName, lastName?, phone?, email? }` -> `{ conversation, contact }` (contact is created in the caller's company/branch like `POST /contacts`, then linked).
+- Both emit `ConversationUpdated`. Errors: 404 (conversation/contact not visible), 422 `conversation_not_linkable` (notes belong to their contact).
+
+### Presence - request #3
+- CRM users: SignalR event **`PresenceChanged`** `{ userId, isOnline, lastSeenAt }` to the whole company when a user's first tab connects (`isOnline:true, lastSeenAt:null`) or last tab closes (`isOnline:false, lastSeenAt:<utc>`). Initial state: `GET /presence/users` -> `[{ userId, name, isOnline, lastSeenAt }]`, `GET /presence/users/{id}`. Online state is per API instance (single instance today); `lastSeenAt` is persisted.
+- Customers: `GET /conversations/{id}/presence` -> `{ conversationId, channel, supported, isOnline, lastSeenAt, lastActivityAt }`. **No channel provider exposes customer presence** (Telegram bots, Instagram, WhatsApp Cloud API, SMS, email), so `supported:false, isOnline:false, lastSeenAt:null` - show the channel name. `lastActivityAt` is the time of the customer's last inbound message (real data; "last wrote ...").
+
+### Search inside one conversation - request #5
+`GET /conversations/{id}/messages/search?q=&cursor=&limit=20` -> `{ items: [{ id, conversationId, timestamp, content, direction, senderName, hasAttachments, jumpTo }], nextCursor, hasMore }`, newest first, case-insensitive substring, deleted messages excluded. `jumpTo` is the value for `?around=`.
+
+### Jump to an old message - request #9
+`GET /conversations/{id}/messages?around=<messageId>&limit=N` -> a window centred on the message (about N/2 older, the message, the rest newer), oldest-first, same `MessageDto`s. `MessagePageDto` now also has **`nextAfter`** and **`hasNewer`**: `hasMore`/`nextBefore` keep meaning "older exist" (`?before=`), `hasNewer`/`nextAfter` mean "newer exist" (`?after=<messageId>&limit=` returns the next newer page, oldest-first). Use at most one of `before`/`after`/`around` (400 otherwise); unknown/hidden/other-conversation id -> 404 (`around`) or 400 (`before`/`after`).
+
+### WhatsApp templates - request #7
+- `GET /whatsapp/templates?accountId=` -> approved templates only (from Meta, cached ~5 min): `[{ name, languageCode, category, status, bodyText, variables[], variableFormat: "positional"|"named", headerFormat, headerText, headerVariables[], footerText, buttons[{type,text,url}] }]`. `variables` = body placeholders in order (`["1","2"]` or `["first_name","code"]`).
+- Send: `POST /conversations/{id}/messages { whatsAppTemplate: { name, languageCode, variables?: string[], headerVariables?: string[], headerMediaUrl?: string } }`. `variables` are the values in the order of the template's `variables`. If any of the three is given the server validates against the approved template: 422 `whatsapp_template_not_found`, `whatsapp_template_variables_mismatch`, `whatsapp_template_header_media_required` (IMAGE/VIDEO/DOCUMENT header needs a public https URL). The stored message text is the body with the values filled in. A template without variables can still be sent as just `{ name, languageCode }` (no validation lookup). Button URL variables and quick-reply payloads are not supported yet.
+- 422 `no_whatsapp_account` when none is connected.
+
+### GIFs - request #6
+- `GET /gifs/search?q=&limit=24&pos=` and `GET /gifs/trending?limit=&pos=` -> `{ items: [{ id, previewUrl, url, mp4Url, width, height }], next }` (`next` = value for `pos`, null at the end). Provider: GIPHY, key in user-secrets `GIPHY_API_KEY` (optional `GIPHY_RATING`, default `pg-13`). Without a key: 422 `gifs_not_configured`.
+- Send: `POST /conversations/{id}/messages { gifUrl: item.mp4Url }` (server downloads it from the GIPHY CDN only, sends it as a video; WhatsApp/Instagram do not accept `.gif`, so send the **mp4Url**). 422 `gif_url_not_allowed`, `gif_download_failed`, `channel_feature_not_supported`.
+- `GET /communications/channels/{channel}/capabilities` has new **`canSendGif`**: true only for Telegram/WhatsApp/Instagram **and** when `GIPHY_API_KEY` is set. Hide the GIFs tab when false.
+
+### Instagram folders - request #1
+**Not available.** Neither the messaging webhooks nor (as far as the provider docs can be verified) the Instagram-Login API give the Primary/General/Requests folder. `GET /conversations?folder=...` answers 422 `channel_feature_not_supported`; `ConversationDto.folder` exists and is always `null`. Keep the sub-tabs hidden.
+
+### Swagger typing - request #10
+`swagger.json` now has real success schemas on every action that returns a body (`ConversationDto`, `MessageDto`, `ChannelCapabilitiesDto`, ... 293 of 382 operations; the rest are 204/CSV/webhook endpoints), and every operation documents the error envelope `ApiErrorDto { statusCode, message, error }` for 400/401/403/404/409/422/500. `message` is a string, a `string[]` (validation) or `{ code, message }` (coded errors, see section 3/6). Former anonymous bodies are now named: `SuccessDto { success }`, `ConnectedDto { connected }`, `CountDto { count }`, `CompanyPlanDto { plan }`, `AuthSessionDto { accessToken, user }` (JSON shape unchanged).
