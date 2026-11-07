@@ -14,7 +14,8 @@ public record QueryConversationsRequest(
     bool Archived = false,
     bool? Linked = null,
     string? Cursor = null,
-    int Limit = 30);
+    int Limit = 30,
+    string? Folder = null);   // Instagram primary/general/requests: NOT available (422 channel_feature_not_supported), see handoff
 
 public record ConversationDto(
     string Id,
@@ -39,7 +40,8 @@ public record ConversationDto(
     // WhatsApp only: end of the 24h customer-service window (last inbound + 24h). After it only approved
     // templates may be sent. Null for other channels, or when the customer never wrote.
     DateTime? WindowExpiresAt,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    string? Folder = null);   // always null: Instagram folders are not exposed to our integration
 
 public record ConversationPageDto(IReadOnlyList<ConversationDto> Items, string? NextCursor, bool HasMore);
 

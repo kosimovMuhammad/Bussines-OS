@@ -138,3 +138,23 @@ public class ConversationLinkContactTests : IDisposable
         Assert.True(new CreateConversationContactRequestValidator().Validate(new CreateConversationContactRequest("A", Email: "a@b.co")).IsValid);
     }
 }
+
+public class ConversationFolderTests
+{
+    [Fact]
+    public async Task Instagram_folder_filter_is_refused_with_channel_feature_not_supported_and_dto_folder_is_null()
+    {
+        using var db = new TestDb();
+        var company = db.Add(new Company { Name = "A" });
+        var me = db.Add(new User { CompanyId = company.Id, Name = "Me", Email = "m@x.test", Role = Role.Owner });
+        db.TenantContext.Set(company.Id, Role.Owner, null);
+        var service = new ConversationsService(db.Context, new FakeFileStorageService(), new SqliteUniqueViolationDetector());
+        var conv = db.Add(new Conversation { CompanyId = company.Id, Channel = CommunicationChannel.Instagram, ChannelAccountId = "a", ExternalThreadId = "t" });
+
+        var ex = await Assert.ThrowsAsync<ChannelFeatureNotSupportedException>(() =>
+            service.ListAsync(company.Id, me.Id, new QueryConversationsRequest(Channel: CommunicationChannel.Instagram, Folder: "requests")));
+
+        Assert.Equal("channel_feature_not_supported", ex.Code);
+        Assert.Null((await service.GetAsync(company.Id, me.Id, conv.Id)).Folder);
+    }
+}

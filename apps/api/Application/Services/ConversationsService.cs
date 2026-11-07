@@ -30,6 +30,13 @@ public class ConversationsService(
     {
         var limit = Math.Clamp(q.Limit <= 0 ? DefaultLimit : q.Limit, 1, MaxLimit);
 
+        // Instagram Primary / General / Requests: could not be verified in the provider docs (webhooks do not carry the folder,
+        // the Page Conversations folder values are undocumented for Instagram Login), so it is refused instead of guessed.
+        if (!string.IsNullOrWhiteSpace(q.Folder))
+        {
+            throw new ChannelFeatureNotSupportedException("Instagram", "conversation_folders");
+        }
+
         var query = db.Conversations.Where(c => c.CompanyId == companyId && c.IsArchived == q.Archived);
 
         if (q.Channel is { } channel)
