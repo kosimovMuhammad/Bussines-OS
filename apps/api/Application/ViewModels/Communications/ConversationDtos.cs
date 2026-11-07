@@ -94,8 +94,15 @@ public record MessageDto(
 
 public record MessageButtonDto(string Text, string? Url, string? CallbackData);
 
-// Messages come oldest-first within the page. Pass NextBefore as ?before= to load the page of older ones.
-public record MessagePageDto(IReadOnlyList<MessageDto> Items, string? NextBefore, bool HasMore);
+// Messages come oldest-first within the page. Pass NextBefore as ?before= to load the page of older ones (HasMore = there are older).
+// With ?around=<messageId> the page is a window centred on that message; HasNewer/NextAfter then page forward via ?after=.
+public record MessagePageDto(IReadOnlyList<MessageDto> Items, string? NextBefore, bool HasMore, string? NextAfter = null, bool HasNewer = false);
+
+// One hit of GET /conversations/{id}/messages/search. JumpTo is the value for ?around= on the messages endpoint.
+public record MessageSearchHitDto(string Id, string ConversationId, DateTime Timestamp, string Content, string Direction, string? SenderName, bool HasAttachments, string JumpTo);
+
+// Newest hit first. Pass NextCursor as ?cursor= for the next (older) page.
+public record MessageSearchPageDto(IReadOnlyList<MessageSearchHitDto> Items, string? NextCursor, bool HasMore);
 
 // IsArchived: archive/unarchive. AssignedUserId: assign to a company user. ClearAssignee: true removes the assignee.
 public record UpdateConversationRequest(bool? IsArchived = null, string? AssignedUserId = null, bool ClearAssignee = false, bool? IsBlocked = null);

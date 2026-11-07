@@ -106,43 +106,123 @@ public class ConversationsService(
         return (await BuildDtosAsync(companyId, userId, [conversation], cancellationToken))[0];
     }
 
-    public async Task<MessagePageDto> ListMessagesAsync(string companyId, string userId, string conversationId, string? before, int limit, CancellationToken cancellationToken = default)
+    public async Task<MessagePageDto> ListMessagesAsync(string companyId, string userId, string conversationId, string? before, int limit, string? around = null, string? after = null, CancellationToken cancellationToken = default)
     {
         limit = Math.Clamp(limit <= 0 ? 50 : limit, 1, MaxLimit);
+        if (new[] { before, around, after }.Count(s => !string.IsNullOrWhiteSpace(s)) > 1)
+        {
+            throw new BadRequestException("Use only one of 'before', 'after' and 'around'");
+        }
+
         var conversation = await RequireVisibleAsync(companyId, conversationId, cancellationToken);
+        var visible = VisibleMessages(companyId, userId).Where(m => m.ConversationId == conversation.Id);
 
-        var query = VisibleMessages(companyId, userId).Where(m => m.ConversationId == conversation.Id);
+        // Newest-first slice strictly older than the anchor (limit + 1 rows so "has more" is known without a count).
+        async Task<List<Communication>> OlderThanAsync(Anchor a, int take) => await WithDetails(visible
+                .Where(m => m.Timestamp < a.Timestamp || (m.Timestamp == a.Timestamp && m.Id.CompareTo(a.Id) < 0)))
+            .OrderByDescending(m => m.Timestamp).ThenByDescending(m => m.Id).Take(take + 1).ToListAsync(cancellationToken);
 
-        if (!string.IsNullOrWhiteSpace(before))
+        // Oldest-first slice strictly newer than the anchor.
+        async Task<List<Communication>> NewerThanAsync(Anchor a, int take) => await WithDetails(visible
+                .Where(m => m.Timestamp > a.Timestamp || (m.Timestamp == a.Timestamp && m.Id.CompareTo(a.Id) > 0)))
+            .OrderBy(m => m.Timestamp).ThenBy(m => m.Id).Take(take + 1).ToListAsync(cancellationToken);
+
+        List<Communication> rows;
+        bool hasOlder = false, hasNewer = false;
+        if (!string.IsNullOrWhiteSpace(around))
         {
-            var anchor = await db.Communications
-                .Where(m => m.Id == before && m.ConversationId == conversation.Id && m.CompanyId == companyId)
-                .Select(m => new { m.Timestamp, m.Id })
-                .FirstOrDefaultAsync(cancellationToken)
-                ?? throw new BadRequestException("Unknown 'before' message");
-            query = query.Where(m => m.Timestamp < anchor.Timestamp || (m.Timestamp == anchor.Timestamp && m.Id.CompareTo(anchor.Id) < 0));
+            // A window centred on the message (jump to a pinned / replied / searched message that is not loaded yet).
+            var target = await WithDetails(visible.Where(m => m.Id == around)).FirstOrDefaultAsync(cancellationToken)
+                ?? throw new NotFoundException("Message not found");
+            var anchor = new Anchor(target.Timestamp, target.Id);
+            var olderCount = limit / 2;
+            var newerCount = Math.Max(limit - olderCount - 1, 0);
+            var older = await OlderThanAsync(anchor, olderCount);
+            var newer = await NewerThanAsync(anchor, newerCount);
+            hasOlder = older.Count > olderCount;
+            hasNewer = newer.Count > newerCount;
+            older = older.Take(olderCount).ToList();
+            newer = newer.Take(newerCount).ToList();
+            older.Reverse();
+            rows = [.. older, target, .. newer];
+        }
+        else if (!string.IsNullOrWhiteSpace(after))
+        {
+            var anchor = await AnchorAsync(companyId, conversation.Id, after, "after", cancellationToken);
+            rows = await NewerThanAsync(anchor, limit);
+            hasNewer = rows.Count > limit;
+            rows = rows.Take(limit).ToList();
+        }
+        else
+        {
+            if (!string.IsNullOrWhiteSpace(before))
+            {
+                var anchor = await AnchorAsync(companyId, conversation.Id, before, "before", cancellationToken);
+                rows = await OlderThanAsync(anchor, limit);
+            }
+            else
+            {
+                rows = await WithDetails(visible).OrderByDescending(m => m.Timestamp).ThenByDescending(m => m.Id).Take(limit + 1).ToListAsync(cancellationToken);
+            }
+
+            hasOlder = rows.Count > limit;
+            rows = rows.Take(limit).ToList();
+            rows.Reverse();
         }
 
-        var rows = await query
-            .Include(m => m.Attachments)
-            .Include(m => m.Reactions)
-            .Include(m => m.SenderUser)
-            .OrderByDescending(m => m.Timestamp).ThenByDescending(m => m.Id)
-            .Take(limit + 1)
-            .ToListAsync(cancellationToken);
-
-        var hasMore = rows.Count > limit;
-        if (hasMore)
-        {
-            rows.RemoveAt(rows.Count - 1);
-        }
-
-        rows.Reverse();
         var contact = conversation.ContactId is null ? null : await db.Contacts.FirstOrDefaultAsync(c => c.Id == conversation.ContactId && c.CompanyId == companyId, cancellationToken);
         var customerName = DisplayName(conversation, contact);
         var dtos = await MapMessagesAsync(companyId, userId, rows, customerName, cancellationToken);
-        return new MessagePageDto(dtos, hasMore && rows.Count > 0 ? rows[0].Id : null, hasMore);
+        return new MessagePageDto(dtos, hasOlder && rows.Count > 0 ? rows[0].Id : null, hasOlder, hasNewer && rows.Count > 0 ? rows[^1].Id : null, hasNewer);
     }
+
+    public async Task<MessageSearchPageDto> SearchMessagesAsync(string companyId, string userId, string conversationId, string query, string? cursor, int limit, CancellationToken cancellationToken = default)
+    {
+        var term = query?.Trim().ToLowerInvariant();
+        if (string.IsNullOrEmpty(term))
+        {
+            throw new BadRequestException("Query parameter 'q' is required");
+        }
+
+        limit = Math.Clamp(limit <= 0 ? 20 : limit, 1, MaxLimit);
+        var conversation = await RequireVisibleAsync(companyId, conversationId, cancellationToken);
+
+        // Deleted-for-everyone messages keep an empty placeholder, so they never match; "deleted for me" ones are hidden.
+        var matches = VisibleMessages(companyId, userId).Where(m => m.ConversationId == conversation.Id && m.DeletedAt == null
+            && (m.Content.ToLower().Contains(term) || (m.Subject != null && m.Subject.ToLower().Contains(term))));
+
+        if (!string.IsNullOrWhiteSpace(cursor))
+        {
+            var anchor = await AnchorAsync(companyId, conversation.Id, cursor, "cursor", cancellationToken);
+            matches = matches.Where(m => m.Timestamp < anchor.Timestamp || (m.Timestamp == anchor.Timestamp && m.Id.CompareTo(anchor.Id) < 0));
+        }
+
+        var rows = await matches.Include(m => m.SenderUser).Include(m => m.Attachments)
+            .OrderByDescending(m => m.Timestamp).ThenByDescending(m => m.Id)
+            .Take(limit + 1).ToListAsync(cancellationToken);
+        var hasMore = rows.Count > limit;
+        rows = rows.Take(limit).ToList();
+
+        var contact = conversation.ContactId is null ? null : await db.Contacts.FirstOrDefaultAsync(c => c.Id == conversation.ContactId && c.CompanyId == companyId, cancellationToken);
+        var customerName = DisplayName(conversation, contact);
+        var items = rows.Select(m => new MessageSearchHitDto(
+            m.Id, conversation.Id, m.Timestamp, m.Content, m.Direction.ToString(),
+            m.Direction == CommunicationDirection.Outbound ? m.SenderUser?.Name : customerName,
+            m.Attachments.Count > 0, m.Id)).ToList();
+        return new MessageSearchPageDto(items, hasMore && rows.Count > 0 ? rows[^1].Id : null, hasMore);
+    }
+
+    private sealed record Anchor(DateTime Timestamp, string Id);
+
+    private static IQueryable<Communication> WithDetails(IQueryable<Communication> q) =>
+        q.Include(m => m.Attachments).Include(m => m.Reactions).Include(m => m.SenderUser);
+
+    private async Task<Anchor> AnchorAsync(string companyId, string conversationId, string messageId, string parameter, CancellationToken cancellationToken) =>
+        await db.Communications
+            .Where(m => m.Id == messageId && m.ConversationId == conversationId && m.CompanyId == companyId)
+            .Select(m => new Anchor(m.Timestamp, m.Id))
+            .FirstOrDefaultAsync(cancellationToken)
+        ?? throw new BadRequestException($"Unknown '{parameter}' message");
 
     public async Task<ConversationReadResultDto> MarkReadAsync(string companyId, string userId, string conversationId, MarkConversationReadRequest request, CancellationToken cancellationToken = default)
     {

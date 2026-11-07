@@ -42,9 +42,15 @@ public class ConversationsController(
     public async Task<IActionResult> Get(string id, CancellationToken ct) =>
         Ok(await conversations.GetAsync(currentUser.CompanyId!, currentUser.UserId!, id, ct));
 
+    // before = older page, after = newer page, around = window centred on one message (jump to a pinned / replied / searched message).
     [HttpGet("{id}/messages")]
-    public async Task<IActionResult> Messages(string id, [FromQuery] string? before, [FromQuery] int limit = 50, CancellationToken ct = default) =>
-        Ok(await conversations.ListMessagesAsync(currentUser.CompanyId!, currentUser.UserId!, id, before, limit, ct));
+    public async Task<IActionResult> Messages(string id, [FromQuery] string? before, [FromQuery] string? around, [FromQuery] string? after, [FromQuery] int limit = 50, CancellationToken ct = default) =>
+        Ok(await conversations.ListMessagesAsync(currentUser.CompanyId!, currentUser.UserId!, id, before, limit, around, after, ct));
+
+    // Search inside ONE conversation (newest first). Each hit carries jumpTo = the value for ?around= above.
+    [HttpGet("{id}/messages/search")]
+    public async Task<IActionResult> SearchMessages(string id, [FromQuery] string? q, [FromQuery] string? cursor, [FromQuery] int limit = 20, CancellationToken ct = default) =>
+        Ok(await conversations.SearchMessagesAsync(currentUser.CompanyId!, currentUser.UserId!, id, q ?? string.Empty, cursor, limit, ct));
 
     // Unified send for every channel (text, reply, template, Telegram buttons; attachments arrive with Part E).
     [HttpPost("{id}/messages")]
