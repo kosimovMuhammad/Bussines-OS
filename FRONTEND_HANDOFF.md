@@ -499,3 +499,8 @@ Two people editing the same record no longer silently overwrite each other.
 - A malformed `rowVersion` is `422`.
 
 Migration `AddRowVersionConcurrency` adds `rowVersion uuid` to `deals`, `contacts` and `invoices` (existing rows start with the all-zero value, which is a valid token).
+
+## 18. Follow-ups (2026-11-09)
+
+- **`GET /conversations?contactId=<id>`** returns only the conversations of that contact, across every channel. It combines with the other filters and with cursor paging (the cursor stays within the contact).
+- **Login rate limit is per client IP** (5 per minute per IP, `RATE_LIMIT_AUTH_PER_MINUTE`), no longer one counter shared by everybody; the `429` shape is unchanged.

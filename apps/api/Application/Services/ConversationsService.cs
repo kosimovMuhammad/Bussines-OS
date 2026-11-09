@@ -45,6 +45,11 @@ public class ConversationsService(
             query = query.Where(c => c.Channel == channel);
         }
 
+        if (!string.IsNullOrWhiteSpace(q.ContactId))
+        {
+            query = query.Where(c => c.ContactId == q.ContactId);
+        }
+
         if (q.Linked is { } linked)
         {
             query = linked ? query.Where(c => c.ContactId != null) : query.Where(c => c.ContactId == null);

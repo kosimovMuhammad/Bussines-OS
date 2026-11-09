@@ -10614,6 +10614,13 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "ContactId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {

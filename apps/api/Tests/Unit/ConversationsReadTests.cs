@@ -264,4 +264,28 @@ public class ConversationsReadTests
         await Assert.ThrowsAsync<BadRequestException>(() => f.Service.ListAsync(f.Company.Id, f.Me.Id, new QueryConversationsRequest(Cursor: "%%%")));
         await Assert.ThrowsAsync<BadRequestException>(() => f.Service.ListMessagesAsync(f.Company.Id, f.Me.Id, conv.Id, "nope", 10));
     }
+
+    [Fact]
+    public async Task List_CanBeNarrowedToOneContact_AcrossChannels_AndPagesStayWithinIt()
+    {
+        using var f = new Fixture();
+        var bob = f.Db.Add(new Contact { CompanyId = f.Company.Id, FirstName = "Bob" });
+        var annaTelegram = f.Conv("a-tg");
+        var annaWhatsApp = f.Conv("a-wa", CommunicationChannel.Whatsapp);
+        var bobChat = f.Db.Add(new Conversation { CompanyId = f.Company.Id, Channel = CommunicationChannel.Telegram, ChannelAccountId = "acct", ExternalThreadId = "b-tg", ContactId = bob.Id });
+        f.Conv("unlinked", linked: false);
+        f.Msg(annaTelegram, "hi", 1);
+        f.Msg(annaWhatsApp, "salom", 2);
+        f.Msg(bobChat, "yo", 3);
+
+        var annas = await f.Service.ListAsync(f.Company.Id, f.Me.Id, new QueryConversationsRequest(ContactId: f.Anna.Id));
+        var bobs = await f.Service.ListAsync(f.Company.Id, f.Me.Id, new QueryConversationsRequest(ContactId: bob.Id));
+        var everything = await f.Service.ListAsync(f.Company.Id, f.Me.Id, new QueryConversationsRequest());
+        var nobody = await f.Service.ListAsync(f.Company.Id, f.Me.Id, new QueryConversationsRequest(ContactId: "no-such-contact"));
+
+        Assert.Equal(new[] { annaTelegram.Id, annaWhatsApp.Id }.Order(), annas.Items.Select(i => i.Id).Order());
+        Assert.Equal(bobChat.Id, Assert.Single(bobs.Items).Id);
+        Assert.Equal(4, everything.Items.Count);
+        Assert.Empty(nobody.Items);
+    }
 }

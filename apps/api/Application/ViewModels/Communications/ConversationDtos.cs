@@ -15,7 +15,8 @@ public record QueryConversationsRequest(
     bool? Linked = null,
     string? Cursor = null,
     int Limit = 30,
-    string? Folder = null);   // Instagram primary/general/requests: NOT available (422 channel_feature_not_supported), see handoff
+    string? Folder = null,    // Instagram primary/general/requests: NOT available (422 channel_feature_not_supported), see handoff
+    string? ContactId = null);
 
 public record ConversationDto(
     string Id,
