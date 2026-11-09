@@ -52,7 +52,8 @@ public record ContactDto(
     string? BranchName = null,
     string? RowVersion = null);
 
-public record BulkUpdateContactsRequest(List<string> Ids, UpdateContactRequest Patch);
+// RowVersions: optional id -> rowVersion the client last saw; stale ones fail with "record_modified", the rest are updated.
+public record BulkUpdateContactsRequest(List<string> Ids, UpdateContactRequest Patch, Dictionary<string, string>? RowVersions = null);
 
 public record ContactDealSummary(string Id, string Title, string Stage, decimal Value, string Currency);
 

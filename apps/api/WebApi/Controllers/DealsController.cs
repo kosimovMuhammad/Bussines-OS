@@ -115,7 +115,7 @@ public class DealsController(
     public async Task<IActionResult> BulkUpdate(BulkUpdateDealsRequest request, CancellationToken ct)
     {
         await bulkUpdateValidator.ValidateAndThrowAppAsync(request, ct);
-        return Ok(await dealsService.BulkUpdateAsync(currentUser.CompanyId!, request.Ids, request.Patch, ct));
+        return Ok(await dealsService.BulkUpdateAsync(currentUser.CompanyId!, request.Ids, request.Patch, request.RowVersions, ct));
     }
 
     [HttpPost("bulk-delete")]

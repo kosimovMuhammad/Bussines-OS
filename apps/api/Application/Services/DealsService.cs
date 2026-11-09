@@ -160,6 +160,7 @@ public class DealsService(IAppDbContext db, INotificationService notifications, 
     public async Task<DealDto> UpdateStageAsync(string companyId, string id, UpdateDealStageRequest request, CancellationToken cancellationToken = default)
     {
         var deal = await LoadForMoveAsync(id, cancellationToken);
+        ConcurrencyGuard.Expect(db, deal, request.RowVersion);
         var pipeline = await ResolveDealPipelineAsync(companyId, deal, cancellationToken);
         var stage = PipelineSupport.FindByLegacy(pipeline, request.Stage)
             ?? throw new ValidationAppException([$"This deal's pipeline has no stage for '{request.Stage}'. Use POST /deals/{{id}}/move with a stageId"]);
@@ -274,15 +275,22 @@ public class DealsService(IAppDbContext db, INotificationService notifications, 
         d.Stage.ToString(), d.Probability, d.ExpectedCloseDate, d.OwnerId, d.Owner?.Name, d.CreatedAt, d.UpdatedAt, d.IsArchived,
         d.PipelineId, d.StageId, StageNameOf(d), d.PipelineStage?.Type.ToString(), d.PipelineStage?.Color, d.LostReason, d.RowVersion.ToString());
 
-    public async Task<BulkOperationResult> BulkUpdateAsync(string companyId, IReadOnlyList<string> ids, UpdateDealRequest patch, CancellationToken cancellationToken = default)
+    public async Task<BulkOperationResult> BulkUpdateAsync(string companyId, IReadOnlyList<string> ids, UpdateDealRequest patch, IReadOnlyDictionary<string, string>? rowVersions = null, CancellationToken cancellationToken = default)
     {
         var results = new List<BulkOperationResultItem>();
         foreach (var id in ids)
         {
             try
             {
-                await UpdateAsync(companyId, id, patch, cancellationToken);
+                var version = rowVersions is not null && rowVersions.TryGetValue(id, out var v) ? v : null;
+                await UpdateAsync(companyId, id, patch with { RowVersion = version }, cancellationToken);
                 results.Add(new BulkOperationResultItem(id, true, null));
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Someone saved this deal after the client loaded it: report it, keep going with the others.
+                db.ChangeTracker.Clear();
+                results.Add(new BulkOperationResultItem(id, false, "record_modified"));
             }
             catch (Exception ex) when (ex is NotFoundException or ConflictException or ValidationAppException or ForbiddenException)
             {

@@ -19,7 +19,7 @@ public interface IContactsService
     Task<ContactDto> UpdateAsync(string companyId, string id, UpdateContactRequest request, Role callerRole, CancellationToken cancellationToken = default);
     Task RemoveAsync(string companyId, string id, CancellationToken cancellationToken = default);
 
-    Task<BulkOperationResult> BulkUpdateAsync(string companyId, IReadOnlyList<string> ids, UpdateContactRequest patch, Role callerRole, CancellationToken cancellationToken = default);
+    Task<BulkOperationResult> BulkUpdateAsync(string companyId, IReadOnlyList<string> ids, UpdateContactRequest patch, Role callerRole, IReadOnlyDictionary<string, string>? rowVersions = null, CancellationToken cancellationToken = default);
     Task<BulkOperationResult> BulkDeleteAsync(string companyId, IReadOnlyList<string> ids, CancellationToken cancellationToken = default);
 
     Task<string> ExportCsvAsync(string companyId, CancellationToken cancellationToken = default);

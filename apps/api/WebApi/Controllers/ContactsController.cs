@@ -90,7 +90,7 @@ public class ContactsController(
     public async Task<IActionResult> BulkUpdate(BulkUpdateContactsRequest request, CancellationToken ct)
     {
         await bulkUpdateValidator.ValidateAndThrowAppAsync(request, ct);
-        return Ok(await contactsService.BulkUpdateAsync(currentUser.CompanyId!, request.Ids, request.Patch, currentUser.Role!.Value, ct));
+        return Ok(await contactsService.BulkUpdateAsync(currentUser.CompanyId!, request.Ids, request.Patch, currentUser.Role!.Value, request.RowVersions, ct));
     }
 
     [HttpPost("bulk-delete")]

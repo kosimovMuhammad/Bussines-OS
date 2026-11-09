@@ -202,15 +202,22 @@ public class ContactsService(IAppDbContext db, INotificationService notification
         c.Id, c.CompanyId, c.FirstName, c.LastName, c.Email, c.Phone, c.Position, c.CompanyName, c.Notes,
         c.OwnerId, c.Owner?.Name, c.Tags, c.CreatedAt, c.UpdatedAt, c.IsArchived, c.BranchId, c.Branch?.Name, c.RowVersion.ToString());
 
-    public async Task<BulkOperationResult> BulkUpdateAsync(string companyId, IReadOnlyList<string> ids, UpdateContactRequest patch, Role callerRole, CancellationToken cancellationToken = default)
+    public async Task<BulkOperationResult> BulkUpdateAsync(string companyId, IReadOnlyList<string> ids, UpdateContactRequest patch, Role callerRole, IReadOnlyDictionary<string, string>? rowVersions = null, CancellationToken cancellationToken = default)
     {
         var results = new List<BulkOperationResultItem>();
         foreach (var id in ids)
         {
             try
             {
-                await UpdateAsync(companyId, id, patch, callerRole, cancellationToken);
+                var version = rowVersions is not null && rowVersions.TryGetValue(id, out var v) ? v : null;
+                await UpdateAsync(companyId, id, patch with { RowVersion = version }, callerRole, cancellationToken);
                 results.Add(new BulkOperationResultItem(id, true, null));
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Someone saved this contact after the client loaded it: report it, keep going with the others.
+                db.ChangeTracker.Clear();
+                results.Add(new BulkOperationResultItem(id, false, "record_modified"));
             }
             catch (Exception ex) when (ex is NotFoundException or ConflictException or ValidationAppException or ForbiddenException)
             {

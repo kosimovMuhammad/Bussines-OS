@@ -40406,6 +40406,13 @@
           },
           "patch": {
             "$ref": "#/components/schemas/UpdateContactRequest"
+          },
+          "rowVersions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -40421,6 +40428,13 @@
           },
           "patch": {
             "$ref": "#/components/schemas/UpdateDealRequest"
+          },
+          "rowVersions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -47289,6 +47303,10 @@
             "$ref": "#/components/schemas/DealStage"
           },
           "lostReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "rowVersion": {
             "type": "string",
             "nullable": true
           }

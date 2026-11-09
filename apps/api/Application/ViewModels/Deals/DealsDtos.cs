@@ -26,7 +26,7 @@ public record UpdateDealRequest(
     string? RowVersion = null);
 
 // LostReason is optional here (kept for older clients); POST /deals/{id}/move requires it for Lost stages.
-public record UpdateDealStageRequest(DealStage Stage, string? LostReason = null);
+public record UpdateDealStageRequest(DealStage Stage, string? LostReason = null, string? RowVersion = null);
 
 public record QueryDealsRequest(DealStage? Stage, string? OwnerId, bool IncludeArchived = false, string? ContactId = null, string? PipelineId = null, string? StageId = null);
 
@@ -54,7 +54,9 @@ public record DealDto(
     string? LostReason = null,
     string? RowVersion = null);
 
-public record BulkUpdateDealsRequest(List<string> Ids, UpdateDealRequest Patch);
+// RowVersions: optional id -> rowVersion the client last saw. A deal whose version is stale is reported as failed
+// (error "record_modified") in the result while the others are still updated.
+public record BulkUpdateDealsRequest(List<string> Ids, UpdateDealRequest Patch, Dictionary<string, string>? RowVersions = null);
 
 public record DealTaskSummary(string Id, string Title, string Status, DateTime? DueDate);
 

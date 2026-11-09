@@ -16,7 +16,7 @@ public interface IDealsService
     Task<DealDto> UpdateStageAsync(string companyId, string id, UpdateDealStageRequest request, CancellationToken cancellationToken = default);
     Task RemoveAsync(string companyId, string id, CancellationToken cancellationToken = default);
 
-    Task<BulkOperationResult> BulkUpdateAsync(string companyId, IReadOnlyList<string> ids, UpdateDealRequest patch, CancellationToken cancellationToken = default);
+    Task<BulkOperationResult> BulkUpdateAsync(string companyId, IReadOnlyList<string> ids, UpdateDealRequest patch, IReadOnlyDictionary<string, string>? rowVersions = null, CancellationToken cancellationToken = default);
     Task<BulkOperationResult> BulkDeleteAsync(string companyId, IReadOnlyList<string> ids, CancellationToken cancellationToken = default);
 
     Task<string> ExportCsvAsync(string companyId, CancellationToken cancellationToken = default);

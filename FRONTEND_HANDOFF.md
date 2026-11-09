@@ -495,7 +495,7 @@ Two people editing the same record no longer silently overwrite each other.
 - Send it back on the write: `PATCH /deals/{id}`, `POST /deals/{id}/move`, `PATCH /contacts/{id}` and `PATCH /invoices/{id}` accept an optional **`rowVersion`** in the body, meaning "I edited the copy that had this version".
 - If the record was saved by someone else in between: **`409`** with `{ statusCode: 409, error: "Conflict", message: { code: "record_modified", message: "This record was changed by someone else. Reload it and try again." } }`. Nothing is written. The UI should show its own translated text, reload the record and let the user redo the change.
 - `rowVersion` omitted = old behaviour (last write wins). Races inside the request itself are still caught, so a plain update can also return `409 record_modified` when a webhook or another user saved the row between its read and its write; retrying works.
-- Other editing paths (`PATCH /deals/{id}/stage`, bulk update, status changes, archive) do not take a `rowVersion` yet; they still bump it, so a stale edit form is rejected after them.
+- `PATCH /deals/{id}/stage` takes `rowVersion` too, and the two bulk updates take a per-record map (section 18). Status changes and archive do not take one yet; they still bump the version, so a stale edit form is rejected after them.
 - A malformed `rowVersion` is `422`.
 
 Migration `AddRowVersionConcurrency` adds `rowVersion uuid` to `deals`, `contacts` and `invoices` (existing rows start with the all-zero value, which is a valid token).
@@ -504,3 +504,4 @@ Migration `AddRowVersionConcurrency` adds `rowVersion uuid` to `deals`, `contact
 
 - **`GET /conversations?contactId=<id>`** returns only the conversations of that contact, across every channel. It combines with the other filters and with cursor paging (the cursor stays within the contact).
 - **Login rate limit is per client IP** (5 per minute per IP, `RATE_LIMIT_AUTH_PER_MINUTE`), no longer one counter shared by everybody; the `429` shape is unchanged.
+- **`rowVersion` on the remaining update paths.** `PATCH /deals/{id}/stage` accepts `rowVersion` (same `409 record_modified` rule). `POST /deals/bulk-update` and `POST /contacts/bulk-update` accept an optional **`rowVersions`** map `{ "<id>": "<rowVersion the client last saw>" }` next to `ids` and `patch`. A record whose version is stale is NOT written and comes back in the result as `{ id, success: false, error: "record_modified" }`; the other ids are still updated (the request itself stays `200`, so `failureCount` tells the UI how many to reload). Ids missing from the map are updated without a check, as before.

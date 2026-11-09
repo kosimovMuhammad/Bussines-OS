@@ -176,6 +176,88 @@ public class OptimisticConcurrencyTests
         Assert.Equal(99, db.Context.Invoices.Single(i => i.Id == invoice.Id).Amount);
     }
 
+    [Fact]
+    public async Task Deal_LegacyStageEndpoint_RejectsAStaleVersion_AndAcceptsTheCurrentOne()
+    {
+        var (db, company, contact) = Seed();
+        using var _ = db;
+        var pipeline = DefaultPipeline.Create(company.Id);
+        db.Context.Pipelines.Add(pipeline);
+        var deal = new Deal { CompanyId = company.Id, ContactId = contact.Id, Title = "D", PipelineId = pipeline.Id, StageId = pipeline.Stages.First().Id };
+        db.Context.Deals.Add(deal);
+        db.Context.SaveChanges();
+        var service = Deals(db.Context);
+        var loaded = await service.GetAsync(company.Id, deal.Id);
+        using var other = db.OpenSecondContext();
+        await Deals(other).UpdateAsync(company.Id, deal.Id, new UpdateDealRequest(null, "Edited elsewhere", null, null, null, null, null, loaded.RowVersion));
+
+        await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() =>
+            service.UpdateStageAsync(company.Id, deal.Id, new UpdateDealStageRequest(DealStage.Qualified, null, loaded.RowVersion)));
+
+        db.Context.ChangeTracker.Clear();
+        var fresh = await Deals(db.Context).GetAsync(company.Id, deal.Id);
+        var moved = await Deals(db.Context).UpdateStageAsync(company.Id, deal.Id, new UpdateDealStageRequest(DealStage.Qualified, null, fresh.RowVersion));
+        Assert.Equal("Qualified", moved.Stage);
+    }
+
+    [Fact]
+    public async Task Deals_BulkUpdate_ReportsStaleOnesAsFailed_AndStillUpdatesTheRest()
+    {
+        var (db, company, contact) = Seed();
+        using var _ = db;
+        var deals = Enumerable.Range(1, 3).Select(i => new Deal { CompanyId = company.Id, ContactId = contact.Id, Title = $"D{i}", Value = 1 }).ToList();
+        db.Context.Deals.AddRange(deals);
+        db.Context.SaveChanges();
+        var service = Deals(db.Context);
+        var versions = deals.ToDictionary(d => d.Id, d => d.RowVersion.ToString());
+        using var other = db.OpenSecondContext();
+        await Deals(other).UpdateAsync(company.Id, deals[1].Id, new UpdateDealRequest(null, "bumped", null, null, null, null, null)); // D2 changes under us
+
+        var result = await service.BulkUpdateAsync(company.Id, deals.Select(d => d.Id).ToList(), new UpdateDealRequest(null, null, 500, null, null, null, null), versions);
+
+        Assert.Equal(2, result.SuccessCount);
+        var failed = Assert.Single(result.Results, r => !r.Success);
+        Assert.Equal(deals[1].Id, failed.Id);
+        Assert.Equal("record_modified", failed.Error);
+        db.Context.ChangeTracker.Clear();
+        Assert.Equal([500m, 1m, 500m], deals.Select(d => db.Context.Deals.Single(x => x.Id == d.Id).Value));
+    }
+
+    [Fact]
+    public async Task Deals_BulkUpdate_WithoutVersions_BehavesAsBefore()
+    {
+        var (db, company, contact) = Seed();
+        using var _ = db;
+        var deal = new Deal { CompanyId = company.Id, ContactId = contact.Id, Title = "D", Value = 1 };
+        db.Context.Deals.Add(deal);
+        db.Context.SaveChanges();
+
+        var result = await Deals(db.Context).BulkUpdateAsync(company.Id, [deal.Id], new UpdateDealRequest(null, null, 9, null, null, null, null));
+
+        Assert.Equal(1, result.SuccessCount);
+    }
+
+    [Fact]
+    public async Task Contacts_BulkUpdate_ReportsStaleOnesAsFailed_AndStillUpdatesTheRest()
+    {
+        var (db, company, first) = Seed();
+        using var _ = db;
+        var second = new Contact { CompanyId = company.Id, FirstName = "Bob" };
+        db.Context.Contacts.Add(second);
+        db.Context.SaveChanges();
+        var versions = new Dictionary<string, string> { [first.Id] = first.RowVersion.ToString(), [second.Id] = second.RowVersion.ToString() };
+        using var other = db.OpenSecondContext();
+        await Contacts(other).UpdateAsync(company.Id, first.Id, Patch(null, "bumped"), Role.Owner); // the first changes under us
+
+        var result = await Contacts(db.Context).BulkUpdateAsync(company.Id, [first.Id, second.Id], Patch(null, "bulk note"), Role.Owner, versions);
+
+        Assert.Equal(1, result.SuccessCount);
+        Assert.Equal("record_modified", Assert.Single(result.Results, r => !r.Success).Error);
+        db.Context.ChangeTracker.Clear();
+        Assert.Equal("bumped", db.Context.Contacts.Single(c => c.Id == first.Id).Notes);
+        Assert.Equal("bulk note", db.Context.Contacts.Single(c => c.Id == second.Id).Notes);
+    }
+
     private static UpdateContactRequest Patch(string? version, string notes) =>
         new(null, null, null, null, null, null, notes, null, null, null, version);
 
