@@ -24,3 +24,6 @@ logs/
 
 # Claude Code local settings
 .claude/settings.local.json
+
+# Local dev overrides
+appsettings.Development.json
