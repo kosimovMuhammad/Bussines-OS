@@ -15,6 +15,11 @@ public class Deal : IActivityLoggable, IArchivable
     public string Currency { get; set; } = "TJS";
     public DealStage Stage { get; set; } = DealStage.Lead;
     public int Probability { get; set; }
+    public string? PipelineId { get; set; }
+    public Pipeline? Pipeline { get; set; }
+    public string? StageId { get; set; }
+    public PipelineStage? PipelineStage { get; set; }
+    public string? LostReason { get; set; }
     public DateTime? ExpectedCloseDate { get; set; }
     public string? OwnerId { get; set; }
     public User? Owner { get; set; }
@@ -22,6 +27,7 @@ public class Deal : IActivityLoggable, IArchivable
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
+    public ICollection<DealStageHistory> StageHistory { get; set; } = new List<DealStageHistory>();
     public ICollection<TaskItem> Tasks { get; set; } = new List<TaskItem>();
     public ICollection<Invoice> Invoices { get; set; } = new List<Invoice>();
     public ICollection<FileAsset> Files { get; set; } = new List<FileAsset>();

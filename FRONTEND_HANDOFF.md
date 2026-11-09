@@ -418,3 +418,58 @@ Built-in stickers are now pre-rendered static WebP files shipped with the server
 
 ### Migrations
 No new migration in this round. **Pending on the dev database** (apply together, in order): `AddGroupedChatNotifications` (adds `notifications.avatarStorageKey` etc.; without it every `/notifications` call fails).
+
+## 15. Configurable sales pipelines (2026-11-09)
+
+`Deal.Stage` (the fixed enum Lead/Qualified/Proposal/Negotiation/Won/Lost) is no longer the source of truth. A company has one or more **pipelines**, each with its own ordered **stages**. **Nothing breaks for the old client:** `stage` is still returned on every deal and `PATCH /deals/{id}/stage` still works (see "Backward compatibility").
+
+### Pipelines and stages (`/pipelines`, module `Deals`)
+
+Read: any user who can open Deals. Write: **Owner, Admin, Manager** only (others get `403`).
+
+| Method + path | Body | Result |
+|---|---|---|
+| `GET /pipelines` | - | `PipelineDto[]` ordered by `order`; every stage carries its `dealCount` (non-archived deals). A company that has none gets the default one created on first call. |
+| `POST /pipelines` | `{ name, copyStagesFromPipelineId? }` | New pipeline. Without `copyStagesFromPipelineId` it gets `New` (Open), `Won`, `Lost`. `409` on a duplicate name. |
+| `PATCH /pipelines/{id}` | `{ name?, isDefault? }` | `isDefault: true` makes it the default and clears the old one. `isDefault: false` on the default is `422`: make another one the default instead. |
+| `DELETE /pipelines/{id}?moveDealsToStageId=` | - | `204`. `409` for the default pipeline, and while deals remain unless `moveDealsToStageId` is a stage of **another** pipeline. |
+| `POST /pipelines/{id}/stages` | `{ name, type?, defaultProbability?, color?, order? }` | Returns the whole `PipelineDto`. `order` is the insert position (default: the end). `color` is `#rrggbb`. |
+| `PATCH /pipelines/{id}/stages/{stageId}` | `{ name?, type?, defaultProbability?, color? }` | Returns `PipelineDto`. Changing `type` so the pipeline has no Open, Won or Lost stage left is `409`. |
+| `DELETE /pipelines/{id}/stages/{stageId}?moveDealsToStageId=` | - | Returns `PipelineDto`. `409` while deals remain unless `moveDealsToStageId` is another stage of the same pipeline; `409` if it is the last Open/Won/Lost stage. |
+| `POST /pipelines/{id}/stages/reorder` | `{ stageIds: string[] }` | Must list **every** stage exactly once (`422` otherwise). Returns `PipelineDto`. |
+
+```
+PipelineDto      { id, name, isDefault, order, stages: PipelineStageDto[] }
+PipelineStageDto { id, pipelineId, name, order, defaultProbability, color, type: "Open"|"Won"|"Lost", dealCount }
+```
+
+The seeded default pipeline is named `Sales` with Lead (10 %), Qualified (25 %), Proposal (50 %), Negotiation (75 %), Won (100 %), Lost (0 %).
+
+### Moving a deal
+
+`POST /deals/{id}/move` with `{ stageId, lostReason? }` (needs `Update` on Deals). `stageId` may belong to any pipeline of the company; then the deal changes pipeline too.
+
+- Probability becomes the stage's `defaultProbability` (Won = 100, Lost = 0).
+- **`lostReason` is required** (`422`) when the target stage has `type: "Lost"`, max 500 characters. It is stored on the deal (`lostReason`) and cleared when the deal moves out of a Lost stage.
+- Moving to the stage the deal is already on is a no-op (no history row).
+- Returns `DealDto`.
+
+`GET /deals/{id}/stage-history` returns `DealStageHistoryDto[]`, newest first:
+`{ id, dealId, fromStageId?, fromStageName?, toStageId, toStageName, changedById?, changedByName?, lostReason?, changedAt }`.
+Stage names are snapshots, so history stays readable after a rename or delete. A new deal gets a first row with `fromStageId = null`.
+
+### `DealDto` additions (appended, old fields unchanged)
+
+`pipelineId`, `stageId`, `stageName`, `stageType` (`Open|Won|Lost`), `stageColor`, `lostReason`. Use `stageName`/`stageColor` to render; `stage` is only the legacy value.
+
+`GET /deals` accepts two more filters: `pipelineId`, `stageId`. `POST /deals` accepts optional `pipelineId` and `stageId`; without them the deal lands in the default pipeline on the stage matching `stage` (default `Lead`).
+
+### Backward compatibility
+
+- `Deal.Stage` is still populated and kept in sync, because dashboards, reports and the AI read it. For a custom stage it is: the stage's own legacy value, else `Won`/`Lost` by type, else `Lead` for the pipeline's first Open stage and `Qualified` for any other Open stage. **Reports therefore still group by the six old names**; they do not break, but a custom stage is counted under one of them.
+- `PATCH /deals/{id}/stage { stage, lostReason? }` maps the old value onto the deal's own pipeline; `422` if that pipeline has no matching stage. `lostReason` is optional here.
+- CSV import/export keeps the `Stage` column and uses the default pipeline.
+
+### Migration `AddConfigurablePipelines`
+
+Creates `pipelines`, `pipeline_stages`, `deal_stage_history` and adds `deals.pipelineId`, `deals.stageId`, `deals.lostReason` (all nullable). In the same migration every company gets a default pipeline with the six stages and every deal gets its `pipelineId`/`stageId` from its current `stage`. `Deal.Stage` and `probability` are not touched. The data step is idempotent. New companies get the pipeline at registration.

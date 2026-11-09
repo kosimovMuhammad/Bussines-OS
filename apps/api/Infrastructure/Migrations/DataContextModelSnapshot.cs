@@ -1408,9 +1408,17 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("isArchived");
 
+                    b.Property<string>("LostReason")
+                        .HasColumnType("text")
+                        .HasColumnName("lostReason");
+
                     b.Property<string>("OwnerId")
                         .HasColumnType("text")
                         .HasColumnName("ownerId");
+
+                    b.Property<string>("PipelineId")
+                        .HasColumnType("text")
+                        .HasColumnName("pipelineId");
 
                     b.Property<int>("Probability")
                         .HasColumnType("integer")
@@ -1419,6 +1427,10 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.Property<int>("Stage")
                         .HasColumnType("integer")
                         .HasColumnName("stage");
+
+                    b.Property<string>("StageId")
+                        .HasColumnType("text")
+                        .HasColumnName("stageId");
 
                     b.Property<string>("Title")
                         .IsRequired()
@@ -1441,9 +1453,70 @@ namespace BusinessOS.Infrastructure.Migrations
 
                     b.HasIndex("OwnerId");
 
+                    b.HasIndex("PipelineId");
+
                     b.HasIndex("Stage");
 
+                    b.HasIndex("StageId");
+
                     b.ToTable("deals", (string)null);
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.DealStageHistory", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("changedAt");
+
+                    b.Property<string>("ChangedById")
+                        .HasColumnType("text")
+                        .HasColumnName("changedById");
+
+                    b.Property<string>("CompanyId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("companyId");
+
+                    b.Property<string>("DealId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("dealId");
+
+                    b.Property<string>("FromStageId")
+                        .HasColumnType("text")
+                        .HasColumnName("fromStageId");
+
+                    b.Property<string>("FromStageName")
+                        .HasColumnType("text")
+                        .HasColumnName("fromStageName");
+
+                    b.Property<string>("LostReason")
+                        .HasColumnType("text")
+                        .HasColumnName("lostReason");
+
+                    b.Property<string>("ToStageId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("toStageId");
+
+                    b.Property<string>("ToStageName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("toStageName");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedById");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("DealId", "ChangedAt");
+
+                    b.ToTable("deal_stage_history", (string)null);
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.Department", b =>
@@ -2762,6 +2835,103 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.HasIndex("Module");
 
                     b.ToTable("permissions", (string)null);
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.Pipeline", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .HasColumnName("id");
+
+                    b.Property<string>("CompanyId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("companyId");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("createdAt");
+
+                    b.Property<bool>("IsDefault")
+                        .HasColumnType("boolean")
+                        .HasColumnName("isDefault");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer")
+                        .HasColumnName("order");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updatedAt");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId");
+
+                    b.ToTable("pipelines", (string)null);
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.PipelineStage", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("color");
+
+                    b.Property<string>("CompanyId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("companyId");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("createdAt");
+
+                    b.Property<int>("DefaultProbability")
+                        .HasColumnType("integer")
+                        .HasColumnName("defaultProbability");
+
+                    b.Property<int?>("LegacyStage")
+                        .HasColumnType("integer")
+                        .HasColumnName("legacyStage");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("name");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("integer")
+                        .HasColumnName("order");
+
+                    b.Property<string>("PipelineId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("pipelineId");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("integer")
+                        .HasColumnName("type");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("PipelineId", "Order");
+
+                    b.ToTable("pipeline_stages", (string)null);
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.Product", b =>
@@ -4930,11 +5100,43 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasForeignKey("OwnerId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("BusinessOS.Domain.Entities.Pipeline", "Pipeline")
+                        .WithMany()
+                        .HasForeignKey("PipelineId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("BusinessOS.Domain.Entities.PipelineStage", "PipelineStage")
+                        .WithMany()
+                        .HasForeignKey("StageId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("Company");
 
                     b.Navigation("Contact");
 
                     b.Navigation("Owner");
+
+                    b.Navigation("Pipeline");
+
+                    b.Navigation("PipelineStage");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.DealStageHistory", b =>
+                {
+                    b.HasOne("BusinessOS.Domain.Entities.User", "ChangedBy")
+                        .WithMany()
+                        .HasForeignKey("ChangedById")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("BusinessOS.Domain.Entities.Deal", "Deal")
+                        .WithMany("StageHistory")
+                        .HasForeignKey("DealId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("ChangedBy");
+
+                    b.Navigation("Deal");
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.Department", b =>
@@ -5396,6 +5598,28 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasForeignKey("UploadedByUserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.Pipeline", b =>
+                {
+                    b.HasOne("BusinessOS.Domain.Entities.Company", "Company")
+                        .WithMany("Pipelines")
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Company");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.PipelineStage", b =>
+                {
+                    b.HasOne("BusinessOS.Domain.Entities.Pipeline", "Pipeline")
+                        .WithMany("Stages")
+                        .HasForeignKey("PipelineId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Pipeline");
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.Product", b =>
@@ -6047,6 +6271,8 @@ namespace BusinessOS.Infrastructure.Migrations
 
                     b.Navigation("Payments");
 
+                    b.Navigation("Pipelines");
+
                     b.Navigation("Roles");
 
                     b.Navigation("Tasks");
@@ -6092,6 +6318,8 @@ namespace BusinessOS.Infrastructure.Migrations
 
                     b.Navigation("Meetings");
 
+                    b.Navigation("StageHistory");
+
                     b.Navigation("Tasks");
                 });
 
@@ -6120,6 +6348,11 @@ namespace BusinessOS.Infrastructure.Migrations
             modelBuilder.Entity("BusinessOS.Domain.Entities.Permission", b =>
                 {
                     b.Navigation("RolePermissions");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.Pipeline", b =>
+                {
+                    b.Navigation("Stages");
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.Product", b =>

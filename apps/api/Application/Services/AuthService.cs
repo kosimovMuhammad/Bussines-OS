@@ -57,6 +57,7 @@ public class AuthService(
         // hence this early save instead of one SaveChanges at the end.
         await db.SaveChangesAsync(cancellationToken);
 
+        db.Pipelines.Add(DefaultPipeline.Create(company.Id));
         var roles = await roleSeeding.SeedDefaultRolesAsync(company.Id, cancellationToken);
         user.RbacRoleId = roles[SystemRoles.Owner].Id;
 

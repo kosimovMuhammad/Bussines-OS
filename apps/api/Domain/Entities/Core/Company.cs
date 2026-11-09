@@ -16,6 +16,7 @@ public class Company
     public ICollection<RbacRole> Roles { get; set; } = new List<RbacRole>();
     public ICollection<Contact> Contacts { get; set; } = new List<Contact>();
     public ICollection<Deal> Deals { get; set; } = new List<Deal>();
+    public ICollection<Pipeline> Pipelines { get; set; } = new List<Pipeline>();
     public ICollection<TaskItem> Tasks { get; set; } = new List<TaskItem>();
     public ICollection<Communication> Communications { get; set; } = new List<Communication>();
     public ICollection<OAuthConnection> OAuthConnections { get; set; } = new List<OAuthConnection>();

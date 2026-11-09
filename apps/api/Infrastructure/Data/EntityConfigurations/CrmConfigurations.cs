@@ -56,8 +56,57 @@ public class DealConfiguration : IEntityTypeConfiguration<Deal>
 
         builder.Property(d => d.Value).HasColumnType("numeric");
 
+        // Restrict: a stage/pipeline that still holds deals must be emptied first (the service moves them).
+        builder.HasOne(d => d.Pipeline)
+            .WithMany()
+            .HasForeignKey(d => d.PipelineId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(d => d.PipelineStage)
+            .WithMany()
+            .HasForeignKey(d => d.StageId)
+            .OnDelete(DeleteBehavior.Restrict);
+
         builder.HasIndex(d => d.CompanyId);
         builder.HasIndex(d => d.Stage);
+        builder.HasIndex(d => d.PipelineId);
+        builder.HasIndex(d => d.StageId);
+    }
+}
+
+public class PipelineConfiguration : IEntityTypeConfiguration<Pipeline>
+{
+    public void Configure(EntityTypeBuilder<Pipeline> builder)
+    {
+        builder.ToTable("pipelines");
+        builder.Property(p => p.Name).HasMaxLength(100);
+        builder.HasOne(p => p.Company).WithMany(c => c.Pipelines).HasForeignKey(p => p.CompanyId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(p => p.CompanyId);
+    }
+}
+
+public class PipelineStageConfiguration : IEntityTypeConfiguration<PipelineStage>
+{
+    public void Configure(EntityTypeBuilder<PipelineStage> builder)
+    {
+        builder.ToTable("pipeline_stages");
+        builder.Property(s => s.Name).HasMaxLength(100);
+        builder.Property(s => s.Color).HasMaxLength(20);
+        builder.HasOne(s => s.Pipeline).WithMany(p => p.Stages).HasForeignKey(s => s.PipelineId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasIndex(s => s.CompanyId);
+        builder.HasIndex(s => new { s.PipelineId, s.Order });
+    }
+}
+
+public class DealStageHistoryConfiguration : IEntityTypeConfiguration<DealStageHistory>
+{
+    public void Configure(EntityTypeBuilder<DealStageHistory> builder)
+    {
+        builder.ToTable("deal_stage_history");
+        builder.HasOne(h => h.Deal).WithMany(d => d.StageHistory).HasForeignKey(h => h.DealId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(h => h.ChangedBy).WithMany().HasForeignKey(h => h.ChangedById).OnDelete(DeleteBehavior.SetNull);
+        builder.HasIndex(h => new { h.DealId, h.ChangedAt });
+        builder.HasIndex(h => h.CompanyId);
     }
 }
 

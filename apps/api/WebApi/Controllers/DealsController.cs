@@ -25,6 +25,7 @@ public class DealsController(
     IValidator<CreateDealRequest> createValidator,
     IValidator<UpdateDealRequest> updateValidator,
     IValidator<UpdateDealStageRequest> updateStageValidator,
+    IValidator<MoveDealRequest> moveValidator,
     IValidator<BulkUpdateDealsRequest> bulkUpdateValidator,
     IValidator<BulkDeleteRequest> bulkDeleteValidator) : ControllerBase
 {
@@ -66,6 +67,21 @@ public class DealsController(
         await updateStageValidator.ValidateAndThrowAppAsync(request, ct);
         return Ok(await dealsService.UpdateStageAsync(currentUser.CompanyId!, id, request, ct));
     }
+
+    // Moves a deal to any stage of any pipeline. LostReason is required for Lost stages.
+    [HttpPost("{id}/move")]
+    [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType<DealDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Move(string id, MoveDealRequest request, CancellationToken ct)
+    {
+        await moveValidator.ValidateAndThrowAppAsync(request, ct);
+        return Ok(await dealsService.MoveAsync(currentUser.CompanyId!, id, request, ct));
+    }
+
+    [HttpGet("{id}/stage-history")]
+    [ProducesResponseType<IReadOnlyList<DealStageHistoryDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> StageHistory(string id, CancellationToken ct) =>
+        Ok(await dealsService.GetStageHistoryAsync(currentUser.CompanyId!, id, ct));
 
     [HttpDelete("{id}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

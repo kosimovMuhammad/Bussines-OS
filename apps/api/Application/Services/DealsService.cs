@@ -10,15 +10,25 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BusinessOS.Application.Services;
 
-public class DealsService(IAppDbContext db, INotificationService notifications, ILimitEnforcementService limitEnforcement, IActivityLogService activityLog) : IDealsService
+public class DealsService(IAppDbContext db, INotificationService notifications, ILimitEnforcementService limitEnforcement, IActivityLogService activityLog, ICurrentUserContext? currentUser = null) : IDealsService
 {
     public async Task<IReadOnlyList<DealDto>> ListAsync(string companyId, QueryDealsRequest query, CancellationToken cancellationToken = default)
     {
-        var deals = db.Deals.Include(d => d.Contact).Include(d => d.Owner).AsQueryable();
+        var deals = db.Deals.Include(d => d.Contact).Include(d => d.Owner).Include(d => d.PipelineStage).AsQueryable();
 
         if (query.Stage is not null)
         {
             deals = deals.Where(d => d.Stage == query.Stage);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.PipelineId))
+        {
+            deals = deals.Where(d => d.PipelineId == query.PipelineId);
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.StageId))
+        {
+            deals = deals.Where(d => d.StageId == query.StageId);
         }
 
         if (!string.IsNullOrWhiteSpace(query.OwnerId))
@@ -49,6 +59,7 @@ public class DealsService(IAppDbContext db, INotificationService notifications, 
             .Include(d => d.Contact)
             .Include(d => d.Owner)
             .Include(d => d.Tasks)
+            .Include(d => d.PipelineStage)
             .SingleOrDefaultAsync(d => d.Id == id, cancellationToken)
             ?? throw new NotFoundException("Deal not found");
 
@@ -56,7 +67,8 @@ public class DealsService(IAppDbContext db, INotificationService notifications, 
             deal.Id, deal.CompanyId, deal.ContactId, $"{deal.Contact.FirstName} {deal.Contact.LastName}".Trim(),
             deal.Title, deal.Value, deal.Currency, deal.Stage.ToString(), deal.Probability, deal.ExpectedCloseDate,
             deal.OwnerId, deal.Owner?.Name, deal.CreatedAt, deal.UpdatedAt,
-            deal.Tasks.Select(t => new DealTaskSummary(t.Id, t.Title, t.Status.ToString(), t.DueDate)).ToList());
+            deal.Tasks.Select(t => new DealTaskSummary(t.Id, t.Title, t.Status.ToString(), t.DueDate)).ToList(),
+            deal.IsArchived, deal.PipelineId, deal.StageId, StageNameOf(deal), deal.PipelineStage?.Type.ToString(), deal.PipelineStage?.Color, deal.LostReason);
     }
 
     public async Task<DealDto> CreateAsync(string companyId, CreateDealRequest request, CancellationToken cancellationToken = default)
@@ -71,6 +83,8 @@ public class DealsService(IAppDbContext db, INotificationService notifications, 
             await ValidateOwnerAsync(companyId, request.OwnerId, cancellationToken);
         }
 
+        var (pipeline, stage) = await ResolveTargetAsync(companyId, request.PipelineId, request.StageId, request.Stage, cancellationToken);
+
         var deal = new Deal
         {
             CompanyId = companyId,
@@ -78,11 +92,17 @@ public class DealsService(IAppDbContext db, INotificationService notifications, 
             Title = request.Title,
             Value = request.Value,
             Currency = request.Currency,
-            Stage = request.Stage,
-            Probability = request.Probability ?? ResolveProbability(request.Stage),
+            Probability = request.Probability ?? 0,
             ExpectedCloseDate = request.ExpectedCloseDate,
             OwnerId = request.OwnerId,
         };
+
+        var lostReason = PipelineSupport.NormalizeLostReason(stage, null, required: false);
+        PipelineSupport.MoveDeal(db, deal, pipeline, stage, currentUser?.UserId, lostReason);
+        if (request.Probability is not null && stage.Type == PipelineStageType.Open)
+        {
+            deal.Probability = request.Probability.Value;
+        }
 
         db.Deals.Add(deal);
         await db.SaveChangesAsync(cancellationToken);
@@ -100,7 +120,7 @@ public class DealsService(IAppDbContext db, INotificationService notifications, 
 
     public async Task<DealDto> UpdateAsync(string companyId, string id, UpdateDealRequest request, CancellationToken cancellationToken = default)
     {
-        var deal = await db.Deals.Include(d => d.Contact).Include(d => d.Owner).SingleOrDefaultAsync(d => d.Id == id, cancellationToken)
+        var deal = await db.Deals.Include(d => d.Contact).Include(d => d.Owner).Include(d => d.PipelineStage).SingleOrDefaultAsync(d => d.Id == id, cancellationToken)
             ?? throw new NotFoundException("Deal not found");
 
         if (request.ContactId is not null)
@@ -135,25 +155,99 @@ public class DealsService(IAppDbContext db, INotificationService notifications, 
         return ToDto(deal);
     }
 
+    // Old API: the caller names a DealStage; it is mapped onto the deal's own pipeline.
     public async Task<DealDto> UpdateStageAsync(string companyId, string id, UpdateDealStageRequest request, CancellationToken cancellationToken = default)
     {
-        var deal = await db.Deals.Include(d => d.Contact).Include(d => d.Owner).SingleOrDefaultAsync(d => d.Id == id, cancellationToken)
+        var deal = await LoadForMoveAsync(id, cancellationToken);
+        var pipeline = await ResolveDealPipelineAsync(companyId, deal, cancellationToken);
+        var stage = PipelineSupport.FindByLegacy(pipeline, request.Stage)
+            ?? throw new ValidationAppException([$"This deal's pipeline has no stage for '{request.Stage}'. Use POST /deals/{{id}}/move with a stageId"]);
+
+        return await ApplyMoveAsync(companyId, deal, pipeline, stage, request.LostReason, lostReasonRequired: false, cancellationToken);
+    }
+
+    public async Task<DealDto> MoveAsync(string companyId, string id, MoveDealRequest request, CancellationToken cancellationToken = default)
+    {
+        var deal = await LoadForMoveAsync(id, cancellationToken);
+        var stage = await db.PipelineStages.SingleOrDefaultAsync(s => s.Id == request.StageId, cancellationToken)
+            ?? throw new NotFoundException("Stage not found");
+        var pipeline = await PipelineSupport.GetPipelineAsync(db, stage.PipelineId, cancellationToken);
+        stage = pipeline.Stages.Single(s => s.Id == stage.Id);
+
+        return await ApplyMoveAsync(companyId, deal, pipeline, stage, request.LostReason, lostReasonRequired: true, cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<DealStageHistoryDto>> GetStageHistoryAsync(string companyId, string id, CancellationToken cancellationToken = default)
+    {
+        if (!await db.Deals.AnyAsync(d => d.Id == id, cancellationToken))
+        {
+            throw new NotFoundException("Deal not found");
+        }
+
+        return await db.DealStageHistory.Where(h => h.DealId == id)
+            .OrderByDescending(h => h.ChangedAt)
+            .Select(h => new DealStageHistoryDto(h.Id, h.DealId, h.FromStageId, h.FromStageName, h.ToStageId, h.ToStageName,
+                h.ChangedById, h.ChangedBy != null ? h.ChangedBy.Name : null, h.LostReason, h.ChangedAt))
+            .ToListAsync(cancellationToken);
+    }
+
+    private async Task<Deal> LoadForMoveAsync(string id, CancellationToken cancellationToken) =>
+        await db.Deals.Include(d => d.Contact).Include(d => d.Owner).Include(d => d.PipelineStage)
+            .SingleOrDefaultAsync(d => d.Id == id, cancellationToken)
             ?? throw new NotFoundException("Deal not found");
 
-        var previousStage = deal.Stage;
-        deal.Stage = request.Stage;
-        deal.Probability = ResolveProbability(request.Stage, deal.Probability);
+    // A deal created before pipelines existed and missed by the backfill is attached to the default pipeline.
+    private async Task<Pipeline> ResolveDealPipelineAsync(string companyId, Deal deal, CancellationToken cancellationToken) =>
+        deal.PipelineId is null
+            ? await PipelineSupport.EnsureDefaultAsync(db, companyId, cancellationToken)
+            : await PipelineSupport.GetPipelineAsync(db, deal.PipelineId, cancellationToken);
+
+    private async Task<DealDto> ApplyMoveAsync(string companyId, Deal deal, Pipeline pipeline, PipelineStage stage, string? lostReason, bool lostReasonRequired, CancellationToken cancellationToken)
+    {
+        var reason = PipelineSupport.NormalizeLostReason(stage, lostReason, lostReasonRequired);
+        var moved = PipelineSupport.MoveDeal(db, deal, pipeline, stage, currentUser?.UserId, reason);
+        if (!moved)
+        {
+            return ToDto(deal);
+        }
 
         await db.SaveChangesAsync(cancellationToken);
 
-        if (deal.OwnerId is not null && previousStage != deal.Stage)
+        if (deal.OwnerId is not null)
         {
             await notifications.NotifyAsync(companyId, deal.OwnerId, NotificationType.DealStageChanged,
-                "Deal stage changed", $"\"{deal.Title}\" moved to {deal.Stage}", "Deal", deal.Id, cancellationToken);
+                "Deal stage changed", $"\"{deal.Title}\" moved to {stage.Name}", "Deal", deal.Id, cancellationToken);
         }
 
         return ToDto(deal);
     }
+
+    // Picks the pipeline + stage a new deal lands on: an explicit StageId wins, else the (default)
+    // pipeline's stage matching the legacy Stage value.
+    private async Task<(Pipeline Pipeline, PipelineStage Stage)> ResolveTargetAsync(string companyId, string? pipelineId, string? stageId, DealStage legacy, CancellationToken cancellationToken)
+    {
+        if (!string.IsNullOrWhiteSpace(stageId))
+        {
+            var found = await db.PipelineStages.SingleOrDefaultAsync(s => s.Id == stageId, cancellationToken)
+                ?? throw new NotFoundException("Stage not found");
+            if (!string.IsNullOrWhiteSpace(pipelineId) && found.PipelineId != pipelineId)
+            {
+                throw new ValidationAppException(["The stage does not belong to the given pipeline"]);
+            }
+
+            var owning = await PipelineSupport.GetPipelineAsync(db, found.PipelineId, cancellationToken);
+            return (owning, owning.Stages.Single(s => s.Id == found.Id));
+        }
+
+        var pipeline = string.IsNullOrWhiteSpace(pipelineId)
+            ? await PipelineSupport.EnsureDefaultAsync(db, companyId, cancellationToken)
+            : await PipelineSupport.GetPipelineAsync(db, pipelineId, cancellationToken);
+        var stage = PipelineSupport.FindByLegacy(pipeline, legacy)
+            ?? throw new ValidationAppException([$"Pipeline '{pipeline.Name}' has no stage for '{legacy}'. Pass a stageId"]);
+        return (pipeline, stage);
+    }
+
+    private static string StageNameOf(Deal d) => d.PipelineStage?.Name ?? d.Stage.ToString();
 
     public async Task RemoveAsync(string companyId, string id, CancellationToken cancellationToken = default)
     {
@@ -173,16 +267,10 @@ public class DealsService(IAppDbContext db, INotificationService notifications, 
         }
     }
 
-    private static int ResolveProbability(DealStage stage, int? current = null) => stage switch
-    {
-        DealStage.Won => 100,
-        DealStage.Lost => 0,
-        _ => current ?? 0,
-    };
-
     private static DealDto ToDto(Deal d) => new(
         d.Id, d.CompanyId, d.ContactId, $"{d.Contact.FirstName} {d.Contact.LastName}".Trim(), d.Title, d.Value, d.Currency,
-        d.Stage.ToString(), d.Probability, d.ExpectedCloseDate, d.OwnerId, d.Owner?.Name, d.CreatedAt, d.UpdatedAt, d.IsArchived);
+        d.Stage.ToString(), d.Probability, d.ExpectedCloseDate, d.OwnerId, d.Owner?.Name, d.CreatedAt, d.UpdatedAt, d.IsArchived,
+        d.PipelineId, d.StageId, StageNameOf(d), d.PipelineStage?.Type.ToString(), d.PipelineStage?.Color, d.LostReason);
 
     public async Task<BulkOperationResult> BulkUpdateAsync(string companyId, IReadOnlyList<string> ids, UpdateDealRequest patch, CancellationToken cancellationToken = default)
     {
@@ -254,6 +342,8 @@ public class DealsService(IAppDbContext db, INotificationService notifications, 
         var existingTitlesByContact = (await db.Deals.Where(d => d.CompanyId == companyId).Select(d => new { d.ContactId, d.Title }).ToListAsync(cancellationToken))
             .ToHashSet();
 
+        var defaultPipeline = await PipelineSupport.EnsureDefaultAsync(db, companyId, cancellationToken);
+
         var imported = 0;
         var skipped = 0;
         var errors = new List<ImportErrorDto>();
@@ -286,16 +376,17 @@ public class DealsService(IAppDbContext db, INotificationService notifications, 
             var currency = row.Length > 3 && !string.IsNullOrWhiteSpace(row[3]) ? row[3] : "TJS";
             var stage = row.Length > 4 && Enum.TryParse<DealStage>(row[4], true, out var parsedStage) ? parsedStage : DealStage.Lead;
 
-            db.Deals.Add(new Deal
+            var importedStage = PipelineSupport.FindByLegacy(defaultPipeline, stage) ?? PipelineSupport.Ordered(defaultPipeline).First();
+            var newDeal = new Deal
             {
                 CompanyId = companyId,
                 ContactId = contact.Id,
                 Title = title,
                 Value = value,
                 Currency = currency,
-                Stage = stage,
-                Probability = ResolveProbability(stage),
-            });
+            };
+            PipelineSupport.MoveDeal(db, newDeal, defaultPipeline, importedStage, currentUser?.UserId, null);
+            db.Deals.Add(newDeal);
 
             existingTitlesByContact.Add(new { ContactId = contact.Id, Title = title });
             imported++;

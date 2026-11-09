@@ -11,7 +11,9 @@ public record CreateDealRequest(
     DealStage Stage = DealStage.Lead,
     int? Probability = null,
     DateTime? ExpectedCloseDate = null,
-    string? OwnerId = null);
+    string? OwnerId = null,
+    string? PipelineId = null,
+    string? StageId = null);
 
 public record UpdateDealRequest(
     string? ContactId,
@@ -22,9 +24,10 @@ public record UpdateDealRequest(
     DateTime? ExpectedCloseDate,
     string? OwnerId);
 
-public record UpdateDealStageRequest(DealStage Stage);
+// LostReason is optional here (kept for older clients); POST /deals/{id}/move requires it for Lost stages.
+public record UpdateDealStageRequest(DealStage Stage, string? LostReason = null);
 
-public record QueryDealsRequest(DealStage? Stage, string? OwnerId, bool IncludeArchived = false, string? ContactId = null);
+public record QueryDealsRequest(DealStage? Stage, string? OwnerId, bool IncludeArchived = false, string? ContactId = null, string? PipelineId = null, string? StageId = null);
 
 public record DealDto(
     string Id,
@@ -41,7 +44,13 @@ public record DealDto(
     string? OwnerName,
     DateTime CreatedAt,
     DateTime UpdatedAt,
-    bool IsArchived = false);
+    bool IsArchived = false,
+    string? PipelineId = null,
+    string? StageId = null,
+    string? StageName = null,
+    string? StageType = null,
+    string? StageColor = null,
+    string? LostReason = null);
 
 public record BulkUpdateDealsRequest(List<string> Ids, UpdateDealRequest Patch);
 
@@ -63,8 +72,14 @@ public record DealDetailDto(
     DateTime CreatedAt,
     DateTime UpdatedAt,
     IReadOnlyList<DealTaskSummary> Tasks,
-    bool IsArchived = false)
-    : DealDto(Id, CompanyId, ContactId, ContactName, Title, Value, Currency, Stage, Probability, ExpectedCloseDate, OwnerId, OwnerName, CreatedAt, UpdatedAt, IsArchived);
+    bool IsArchived = false,
+    string? PipelineId = null,
+    string? StageId = null,
+    string? StageName = null,
+    string? StageType = null,
+    string? StageColor = null,
+    string? LostReason = null)
+    : DealDto(Id, CompanyId, ContactId, ContactName, Title, Value, Currency, Stage, Probability, ExpectedCloseDate, OwnerId, OwnerName, CreatedAt, UpdatedAt, IsArchived, PipelineId, StageId, StageName, StageType, StageColor, LostReason);
 
 public class CreateDealRequestValidator : AbstractValidator<CreateDealRequest>
 {
@@ -92,6 +107,7 @@ public class UpdateDealStageRequestValidator : AbstractValidator<UpdateDealStage
     public UpdateDealStageRequestValidator()
     {
         RuleFor(x => x.Stage).IsInEnum();
+        RuleFor(x => x.LostReason).MaximumLength(500);
     }
 }
 

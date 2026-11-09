@@ -16,6 +16,7 @@ public static class DependencyInjection
         services.AddScoped<ICompanyService, CompanyService>();
         services.AddScoped<IContactsService, ContactsService>();
         services.AddScoped<IDealsService, DealsService>();
+        services.AddScoped<IPipelinesService, PipelinesService>();
         services.AddScoped<ITasksService, TasksService>();
         services.AddScoped<ITimeEntriesService, TimeEntriesService>();
         services.AddScoped<ICommunicationsService, CommunicationsService>();
