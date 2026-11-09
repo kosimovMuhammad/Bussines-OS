@@ -118,3 +118,13 @@ HTTPS too. `CORS_ORIGIN` lists *frontend* origins (comma separated); in Developm
 Recurring jobs share `PeriodicBackgroundService`: one DI scope per tick, errors are logged and the next
 tick still runs, and host shutdown exits quietly. `BackgroundServiceExceptionBehavior` is `Ignore`, so
 a failing job can never take the API down.
+
+## Docker
+
+`apps/api/Dockerfile` builds the API image (multi-stage, unprivileged user, ffmpeg for voice notes, `/health/live` health check):
+
+```
+docker build -t businessos-api apps/api
+```
+
+Run the whole stack (PostgreSQL + API + web) from the **frontend** repository, which has the `docker-compose.yml` (see its README, "Docker"). The container sets `APPLY_MIGRATIONS_ON_STARTUP=true`, so the API applies its EF migrations itself on start; leave it unset on a developer machine. Behind a reverse proxy also set `TRUST_FORWARDED_HEADERS=true` (see docs/ARCHITECTURE.md, "Rate limiting").

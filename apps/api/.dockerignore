@@ -1,0 +1,21 @@
+**/bin/
+**/obj/
+**/logs/
+**/App_Data/
+**/.vs/
+**/.vscode/
+**/*.user
+**/TestResults/
+Tests/
+
+# Never bake local secrets or dev overrides into an image
+**/appsettings.Development.json
+**/appsettings.*.local.json
+**/secrets.json
+**/.env
+**/.env.*
+**/*.pfx
+**/*.pem
+
+Dockerfile
+.dockerignore

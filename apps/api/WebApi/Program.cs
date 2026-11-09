@@ -195,6 +195,17 @@ if (devLogPath is not null)
     app.Logger.LogInformation("Development file log: {LogPath}", devLogPath);
 }
 
+// Containers / first deployments: apply pending EF migrations before serving. Off by default - on a developer machine
+// the dev script (or `dotnet ef database update`) does it. EF takes a database lock, so several instances starting
+// together are safe. A failure stops the start-up on purpose: serving requests against an outdated schema is worse.
+if (app.Configuration.GetValue<bool>("APPLY_MIGRATIONS_ON_STARTUP"))
+{
+    await using var migrationScope = app.Services.CreateAsyncScope();
+    var migrationDb = migrationScope.ServiceProvider.GetRequiredService<BusinessOS.Infrastructure.Data.DataContext>();
+    app.Logger.LogInformation("APPLY_MIGRATIONS_ON_STARTUP: applying pending migrations");
+    await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(migrationDb.Database);
+}
+
 app.Run();
 return 0;
 
