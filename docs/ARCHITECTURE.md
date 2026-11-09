@@ -102,7 +102,7 @@ persist the result, notify the frontend.
 | AES-256-GCM for stored tokens | done (key from configuration, no KMS) |
 | Webhook signature verification | done for Meta, Telegram, Google |
 | CORS restricted to configured origins | done (`CORS_ORIGIN`) |
-| Rate limiting | `auth` (5/min), `webhooks` (per IP, 600/min), `ai` (per user, 30/min); see below |
+| Rate limiting | `auth` (5/min per IP), `webhooks` (per IP, 600/min), `ai` (per user, 30/min); see below |
 | Audit log of sensitive actions | done (`AuditLogService`) |
 | Input validation | FluentValidation per request DTO |
 | TLS | terminate at the reverse proxy / tunnel |
@@ -126,7 +126,7 @@ Fixed one-minute windows, answered with `429` in the usual error envelope (`{ st
 
 | Policy | Applies to | Partition | Default | Setting |
 |---|---|---|---|---|
-| `auth` | login, register, refresh, ... | whole endpoint | 5 / min | fixed |
+| `auth` | login, register, refresh, ... | client IP | 5 / min | `RATE_LIMIT_AUTH_PER_MINUTE` |
 | `webhooks` | every unauthenticated `/webhooks/*` provider callback (WhatsApp, Instagram, Telegram, SMS, payments, Google Calendar) | client IP | 600 / min | `RATE_LIMIT_WEBHOOKS_PER_MINUTE` |
 | `ai` | every `/ai/*` call | signed-in user (IP if anonymous) | 30 / min | `RATE_LIMIT_AI_PER_MINUTE` |
 

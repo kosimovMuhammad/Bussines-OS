@@ -5,7 +5,8 @@ namespace BusinessOS.WebApi.RateLimiting;
 
 // Named rate-limit policies. Apply with [EnableRateLimiting(RateLimitPolicies.X)].
 //
-//   auth      login / register / refresh ... (unchanged): 5 per minute.
+//   auth      login / register / refresh ...: per client IP, 5 per minute (it used to be ONE counter shared by every
+//             user, so five logins from anywhere locked everybody out).
 //   webhooks  unauthenticated provider callbacks (WhatsApp, Instagram, Telegram, SMS, payments, Google
 //             Calendar): per client IP. Generous, because Meta/Telegram legitimately burst and a 429 makes
 //             them retry later; the point is to stop a flood of forged requests from burning CPU on signature
@@ -13,34 +14,34 @@ namespace BusinessOS.WebApi.RateLimiting;
 //   ai        every /ai/* call: per signed-in user, since each call spends money with the AI provider.
 //
 // Limits are fixed one-minute windows, configurable: RATE_LIMIT_WEBHOOKS_PER_MINUTE (default 600) and
-// RATE_LIMIT_AI_PER_MINUTE (default 30 per user); 0 or less disables that policy.
+// RATE_LIMIT_AI_PER_MINUTE (default 30 per user) and RATE_LIMIT_AUTH_PER_MINUTE (default 5 per IP); 0 or less disables
+// that policy.
 public static class RateLimitPolicies
 {
     public const string Auth = "auth";
     public const string Webhooks = "webhooks";
     public const string Ai = "ai";
 
+    public const int DefaultAuthPerMinute = 5;
     public const int DefaultWebhooksPerMinute = 600;
     public const int DefaultAiPerMinute = 30;
 
     public static void Configure(RateLimiterOptions options, IConfiguration configuration)
     {
-        options.AddFixedWindowLimiter(Auth, limiterOptions =>
-        {
-            limiterOptions.PermitLimit = 5;
-            limiterOptions.Window = TimeSpan.FromMinutes(1);
-            limiterOptions.QueueLimit = 0;
-        });
-
+        var authPerMinute = configuration.GetValue("RATE_LIMIT_AUTH_PER_MINUTE", DefaultAuthPerMinute);
         var webhooksPerMinute = configuration.GetValue("RATE_LIMIT_WEBHOOKS_PER_MINUTE", DefaultWebhooksPerMinute);
         var aiPerMinute = configuration.GetValue("RATE_LIMIT_AI_PER_MINUTE", DefaultAiPerMinute);
 
+        options.AddPolicy(Auth, context => AuthPartition(context, authPerMinute));
         options.AddPolicy(Webhooks, context => WebhookPartition(context, webhooksPerMinute));
         options.AddPolicy(Ai, context => AiPartition(context, aiPerMinute));
 
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
         options.OnRejected = WriteRejectionAsync;
     }
+
+    public static RateLimitPartition<string> AuthPartition(HttpContext context, int permitsPerMinute) =>
+        Window($"auth:{ClientIp(context)}", permitsPerMinute);
 
     public static RateLimitPartition<string> WebhookPartition(HttpContext context, int permitsPerMinute) =>
         Window($"webhook:{ClientIp(context)}", permitsPerMinute);

@@ -73,6 +73,25 @@ public class RateLimitPolicyTests
         Assert.True(Allowed(limiter, Request("10.0.0.2")));
     }
 
+    // ---- auth: per IP (was one global counter) ----
+
+    [Fact]
+    public void Auth_IsLimitedPerClientIp_SoOneClientCannotLockEveryoneOut()
+    {
+        using var limiter = PartitionedRateLimiter.Create<HttpContext, string>(c => RateLimitPolicies.AuthPartition(c, 5));
+
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.True(Allowed(limiter, Request("198.51.100.1")));
+        }
+
+        Assert.False(Allowed(limiter, Request("198.51.100.1")));
+        Assert.True(Allowed(limiter, Request("198.51.100.2"))); // a different client is unaffected
+    }
+
+    [Fact]
+    public void Auth_DefaultIsFivePerMinute() => Assert.Equal(5, RateLimitPolicies.DefaultAuthPerMinute);
+
     // ---- webhooks: per IP ----
 
     [Fact]
