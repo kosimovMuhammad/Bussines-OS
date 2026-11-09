@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using System.Text;
 using BusinessOS.Application.Abstraction;
 using BusinessOS.Application.Services;
@@ -15,6 +16,7 @@ namespace BusinessOS.WebApi.Controllers;
 [ApiController]
 [Route("webhooks/instagram")]
 [AllowAnonymous]
+[EnableRateLimiting(BusinessOS.WebApi.RateLimiting.RateLimitPolicies.Webhooks)]
 public class InstagramWebhookController(
     IConfiguration configuration,
     IInboundWebhookInbox inbox,

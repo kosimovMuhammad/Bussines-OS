@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using BusinessOS.Application.Abstraction;
 using BusinessOS.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -9,6 +10,7 @@ namespace BusinessOS.WebApi.Controllers;
 [ApiController]
 [Route("webhooks/google-calendar")]
 [AllowAnonymous]
+[EnableRateLimiting(BusinessOS.WebApi.RateLimiting.RateLimitPolicies.Webhooks)]
 public class GoogleCalendarWebhookController(ICalendarConnectionService calendarConnectionService, IBackgroundTaskQueue queue) : ControllerBase
 {
     [HttpPost]

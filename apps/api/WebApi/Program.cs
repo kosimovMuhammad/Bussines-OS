@@ -52,16 +52,22 @@ builder.Services.AddCors(options => options.AddPolicy("default", policy => polic
     .AllowAnyMethod()
     .AllowCredentials()));
 
-builder.Services.AddRateLimiter(options =>
+builder.Services.AddRateLimiter(options => BusinessOS.WebApi.RateLimiting.RateLimitPolicies.Configure(options, builder.Configuration));
+
+// Behind a reverse proxy (nginx, a load balancer, the docker-compose web container) the socket address is the
+// proxy's, which would put every client into one rate-limit bucket. Opt in with TRUST_FORWARDED_HEADERS=true ONLY
+// when the API is reachable exclusively through such a proxy - otherwise a client could forge X-Forwarded-For.
+var trustForwardedHeaders = builder.Configuration.GetValue<bool>("TRUST_FORWARDED_HEADERS");
+if (trustForwardedHeaders)
 {
-    options.AddFixedWindowLimiter("auth", limiterOptions =>
+    builder.Services.Configure<Microsoft.AspNetCore.Builder.ForwardedHeadersOptions>(options =>
     {
-        limiterOptions.PermitLimit = 5;
-        limiterOptions.Window = TimeSpan.FromMinutes(1);
-        limiterOptions.QueueLimit = 0;
+        options.ForwardedHeaders = Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedFor
+                                   | Microsoft.AspNetCore.HttpOverrides.ForwardedHeaders.XForwardedProto;
+        options.KnownIPNetworks.Clear();
+        options.KnownProxies.Clear();
     });
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-});
+}
 
 builder.Services
     .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -139,6 +145,11 @@ if (BusinessOS.WebApi.Seeding.E2eSeedCommand.IsRequested(args))
     return await BusinessOS.WebApi.Seeding.E2eSeedCommand.RunAsync(app, args);
 }
 
+if (trustForwardedHeaders)
+{
+    app.UseForwardedHeaders();
+}
+
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 app.UseSwagger();
@@ -162,9 +173,10 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseCors("default");
-app.UseRateLimiter();
 
 app.UseAuthentication();
+// After authentication: the "ai" policy is per user. ("auth" and "webhooks" do not depend on it.)
+app.UseRateLimiter();
 app.UseMiddleware<TenantContextMiddleware>();
 app.UseAuthorization();
 

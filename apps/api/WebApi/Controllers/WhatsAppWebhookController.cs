@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using System.Text;
 using System.Text.Json;
 using BusinessOS.Application.Abstraction;
@@ -13,6 +14,7 @@ namespace BusinessOS.WebApi.Controllers;
 [ApiController]
 [Route("webhooks/whatsapp")]
 [AllowAnonymous]
+[EnableRateLimiting(BusinessOS.WebApi.RateLimiting.RateLimitPolicies.Webhooks)]
 public class WhatsAppWebhookController(IConfiguration configuration, IInboundWebhookInbox inbox, ILogger<WhatsAppWebhookController> logger) : ControllerBase
 {
     [HttpGet]

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using BusinessOS.Application.Abstraction;
 using BusinessOS.Application.Constants;
 using BusinessOS.Application.Services;
@@ -13,6 +14,7 @@ namespace BusinessOS.WebApi.Controllers;
 [ApiController]
 [Route("ai")]
 [Authorize]
+[EnableRateLimiting(BusinessOS.WebApi.RateLimiting.RateLimitPolicies.Ai)]
 [RequireModule(ModuleName.Ai)]
 public class AiController(
     IAiService aiService,

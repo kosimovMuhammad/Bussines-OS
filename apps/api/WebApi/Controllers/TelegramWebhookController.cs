@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using BusinessOS.Application.Abstraction;
 using BusinessOS.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -8,6 +9,7 @@ namespace BusinessOS.WebApi.Controllers;
 [ApiController]
 [Route("webhooks/telegram")]
 [AllowAnonymous]
+[EnableRateLimiting(BusinessOS.WebApi.RateLimiting.RateLimitPolicies.Webhooks)]
 public class TelegramWebhookController(IInboundWebhookInbox inbox) : ControllerBase
 {
     [HttpPost("{secret}")]

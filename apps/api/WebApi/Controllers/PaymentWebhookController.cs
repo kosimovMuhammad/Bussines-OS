@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using BusinessOS.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -11,6 +12,7 @@ namespace BusinessOS.WebApi.Controllers;
 [ApiController]
 [Route("webhooks/payments/{provider}")]
 [AllowAnonymous]
+[EnableRateLimiting(BusinessOS.WebApi.RateLimiting.RateLimitPolicies.Webhooks)]
 public class PaymentWebhookController(IPaymentWebhookService webhookService) : ControllerBase
 {
     [HttpPost]

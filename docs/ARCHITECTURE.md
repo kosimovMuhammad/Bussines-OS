@@ -102,7 +102,7 @@ persist the result, notify the frontend.
 | AES-256-GCM for stored tokens | done (key from configuration, no KMS) |
 | Webhook signature verification | done for Meta, Telegram, Google |
 | CORS restricted to configured origins | done (`CORS_ORIGIN`) |
-| Rate limiting | `auth` policy only |
+| Rate limiting | `auth` (5/min), `webhooks` (per IP, 600/min), `ai` (per user, 30/min); see below |
 | Audit log of sensitive actions | done (`AuditLogService`) |
 | Input validation | FluentValidation per request DTO |
 | TLS | terminate at the reverse proxy / tunnel |
@@ -119,6 +119,22 @@ The controller verifies the signature/secret, **stores the delivery in `inbound_
 - Idempotency, two layers: a unique `(provider, dedupeKey)` index (WhatsApp `msg:<wamid>`, Telegram `<secret hash>:<update_id>`, Instagram body hash) stores a provider retry once, and the services themselves skip a `ProviderMessageId` they already processed, so an at-least-once redelivery after a crash cannot duplicate a message.
 - Payloads include the Telegram / SMS path secret (the same value already stored on the account row) until the row is purged.
 - Still on the in-memory queue (loss on restart is acceptable): notifications, email sending, entity-change/workflow events, Google Calendar push pings.
+
+## Rate limiting
+
+Fixed one-minute windows, answered with `429` in the usual error envelope (`{ statusCode, message, error, retryAfter }` plus a `Retry-After` header).
+
+| Policy | Applies to | Partition | Default | Setting |
+|---|---|---|---|---|
+| `auth` | login, register, refresh, ... | whole endpoint | 5 / min | fixed |
+| `webhooks` | every unauthenticated `/webhooks/*` provider callback (WhatsApp, Instagram, Telegram, SMS, payments, Google Calendar) | client IP | 600 / min | `RATE_LIMIT_WEBHOOKS_PER_MINUTE` |
+| `ai` | every `/ai/*` call | signed-in user (IP if anonymous) | 30 / min | `RATE_LIMIT_AI_PER_MINUTE` |
+
+A value of 0 disables that policy. The webhook limit is deliberately generous: Meta and Telegram retry a 429 later, and the delivery is durable once accepted (see the outbox section), so the aim is to absorb floods of forged requests, not to throttle real traffic.
+
+**Behind a reverse proxy** the socket address is the proxy's, so all clients would share one webhook bucket. Set `TRUST_FORWARDED_HEADERS=true` (honours `X-Forwarded-For` / `-Proto`) only when the API is reachable exclusively through such a proxy; otherwise a client could forge the header and dodge the limit. The limiter runs after authentication because the `ai` policy is per user.
+
+The plan-based AI quota (`GET /ai/usage`, the Gemini daily quota 429s) is separate and unchanged.
 
 ## Configuration
 

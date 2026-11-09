@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using System.Text;
 using BusinessOS.Application.Abstraction;
 using BusinessOS.Application.Services;
@@ -12,6 +13,7 @@ namespace BusinessOS.WebApi.Controllers;
 [ApiController]
 [Route("webhooks/sms")]
 [AllowAnonymous]
+[EnableRateLimiting(BusinessOS.WebApi.RateLimiting.RateLimitPolicies.Webhooks)]
 public class SmsWebhookController(IInboundWebhookInbox inbox) : ControllerBase
 {
     [HttpPost("{secret}")]
