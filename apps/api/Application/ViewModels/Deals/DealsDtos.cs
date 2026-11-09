@@ -22,7 +22,8 @@ public record UpdateDealRequest(
     string? Currency,
     int? Probability,
     DateTime? ExpectedCloseDate,
-    string? OwnerId);
+    string? OwnerId,
+    string? RowVersion = null);
 
 // LostReason is optional here (kept for older clients); POST /deals/{id}/move requires it for Lost stages.
 public record UpdateDealStageRequest(DealStage Stage, string? LostReason = null);
@@ -50,7 +51,8 @@ public record DealDto(
     string? StageName = null,
     string? StageType = null,
     string? StageColor = null,
-    string? LostReason = null);
+    string? LostReason = null,
+    string? RowVersion = null);
 
 public record BulkUpdateDealsRequest(List<string> Ids, UpdateDealRequest Patch);
 
@@ -78,8 +80,9 @@ public record DealDetailDto(
     string? StageName = null,
     string? StageType = null,
     string? StageColor = null,
-    string? LostReason = null)
-    : DealDto(Id, CompanyId, ContactId, ContactName, Title, Value, Currency, Stage, Probability, ExpectedCloseDate, OwnerId, OwnerName, CreatedAt, UpdatedAt, IsArchived, PipelineId, StageId, StageName, StageType, StageColor, LostReason);
+    string? LostReason = null,
+    string? RowVersion = null)
+    : DealDto(Id, CompanyId, ContactId, ContactName, Title, Value, Currency, Stage, Probability, ExpectedCloseDate, OwnerId, OwnerName, CreatedAt, UpdatedAt, IsArchived, PipelineId, StageId, StageName, StageType, StageColor, LostReason, RowVersion);
 
 public class CreateDealRequestValidator : AbstractValidator<CreateDealRequest>
 {

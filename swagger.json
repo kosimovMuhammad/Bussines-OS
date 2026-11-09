@@ -41129,6 +41129,10 @@
             "type": "string",
             "nullable": true
           },
+          "rowVersion": {
+            "type": "string",
+            "nullable": true
+          },
           "deals": {
             "type": "array",
             "items": {
@@ -41216,6 +41220,10 @@
             "nullable": true
           },
           "branchName": {
+            "type": "string",
+            "nullable": true
+          },
+          "rowVersion": {
             "type": "string",
             "nullable": true
           }
@@ -42650,6 +42658,10 @@
             "type": "string",
             "nullable": true
           },
+          "rowVersion": {
+            "type": "string",
+            "nullable": true
+          },
           "tasks": {
             "type": "array",
             "items": {
@@ -42736,6 +42748,10 @@
             "nullable": true
           },
           "lostReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "rowVersion": {
             "type": "string",
             "nullable": true
           }
@@ -43701,6 +43717,10 @@
             "type": "string",
             "format": "date-time"
           },
+          "rowVersion": {
+            "type": "string",
+            "nullable": true
+          },
           "payments": {
             "type": "array",
             "items": {
@@ -43764,6 +43784,10 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          },
+          "rowVersion": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -44345,6 +44369,10 @@
             "type": "string"
           },
           "lostReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "rowVersion": {
             "type": "string",
             "nullable": true
           }
@@ -47138,6 +47166,10 @@
           "branchId": {
             "type": "string",
             "nullable": true
+          },
+          "rowVersion": {
+            "type": "string",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -47233,6 +47265,10 @@
             "nullable": true
           },
           "ownerId": {
+            "type": "string",
+            "nullable": true
+          },
+          "rowVersion": {
             "type": "string",
             "nullable": true
           }
@@ -47351,6 +47387,10 @@
             "nullable": true
           },
           "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "rowVersion": {
             "type": "string",
             "nullable": true
           }

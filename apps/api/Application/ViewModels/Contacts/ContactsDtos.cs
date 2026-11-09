@@ -27,7 +27,8 @@ public record UpdateContactRequest(
     string? Notes,
     string? OwnerId,
     List<string>? Tags,
-    string? BranchId = null);
+    string? BranchId = null,
+    string? RowVersion = null);
 
 public record QueryContactsRequest(string? Search, string? Tag, string? OwnerId, bool IncludeArchived = false, int Page = 1, int Limit = 20);
 
@@ -48,7 +49,8 @@ public record ContactDto(
     DateTime UpdatedAt,
     bool IsArchived = false,
     string? BranchId = null,
-    string? BranchName = null);
+    string? BranchName = null,
+    string? RowVersion = null);
 
 public record BulkUpdateContactsRequest(List<string> Ids, UpdateContactRequest Patch);
 
@@ -85,8 +87,9 @@ public record ContactDetailDto(
     IReadOnlyList<ContactCommunicationSummary> Communications,
     bool IsArchived = false,
     string? BranchId = null,
-    string? BranchName = null)
-    : ContactDto(Id, CompanyId, FirstName, LastName, Email, Phone, Position, CompanyName, Notes, OwnerId, OwnerName, Tags, CreatedAt, UpdatedAt, IsArchived, BranchId, BranchName);
+    string? BranchName = null,
+    string? RowVersion = null)
+    : ContactDto(Id, CompanyId, FirstName, LastName, Email, Phone, Position, CompanyName, Notes, OwnerId, OwnerName, Tags, CreatedAt, UpdatedAt, IsArchived, BranchId, BranchName, RowVersion);
 
 public static class PhoneUtil
 {

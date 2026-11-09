@@ -3,10 +3,11 @@ using BusinessOS.Domain.Enums;
 
 namespace BusinessOS.Domain.Entities;
 
-public class Invoice : ITenantScoped
+public class Invoice : ITenantScoped, IVersioned
 {
     public string Id { get; set; } = Guid.NewGuid().ToString();
     public string CompanyId { get; set; } = string.Empty;
+    public Guid RowVersion { get; set; } = Guid.NewGuid();
     public Company Company { get; set; } = null!;
     public string? DealId { get; set; }
     public Deal? Deal { get; set; }

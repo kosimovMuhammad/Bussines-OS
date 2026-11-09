@@ -486,3 +486,16 @@ When it is on and an inbound message from an unknown sender makes the system **c
 - Automatic leads are **not** counted against the plan's max-deals limit (there is no user request to reject), and no `DealAssigned` notification is sent to the owner.
 
 Migration `AddAutoCreateLeadDeals` adds `company_settings.autoCreateLeadDeals` (default `false`) and `autoLeadLastOwnerId`.
+
+## 17. Optimistic concurrency on Deal, Contact and Invoice (2026-11-09)
+
+Two people editing the same record no longer silently overwrite each other.
+
+- `DealDto`, `DealDetailDto`, `ContactDto`, `ContactDetailDto`, `InvoiceDto`, `InvoiceDetailDto` now carry **`rowVersion`** (an opaque string; treat it as a token, never parse it). It changes on every successful save of that record.
+- Send it back on the write: `PATCH /deals/{id}`, `POST /deals/{id}/move`, `PATCH /contacts/{id}` and `PATCH /invoices/{id}` accept an optional **`rowVersion`** in the body, meaning "I edited the copy that had this version".
+- If the record was saved by someone else in between: **`409`** with `{ statusCode: 409, error: "Conflict", message: { code: "record_modified", message: "This record was changed by someone else. Reload it and try again." } }`. Nothing is written. The UI should show its own translated text, reload the record and let the user redo the change.
+- `rowVersion` omitted = old behaviour (last write wins). Races inside the request itself are still caught, so a plain update can also return `409 record_modified` when a webhook or another user saved the row between its read and its write; retrying works.
+- Other editing paths (`PATCH /deals/{id}/stage`, bulk update, status changes, archive) do not take a `rowVersion` yet; they still bump it, so a stale edit form is rejected after them.
+- A malformed `rowVersion` is `422`.
+
+Migration `AddRowVersionConcurrency` adds `rowVersion uuid` to `deals`, `contacts` and `invoices` (existing rows start with the all-zero value, which is a valid token).

@@ -1,4 +1,5 @@
 using BusinessOS.Application.Configurations.Exceptions;
+using Microsoft.EntityFrameworkCore;
 
 namespace BusinessOS.WebApi.Middleware;
 
@@ -36,6 +37,8 @@ public class ExceptionHandlingMiddleware(RequestDelegate next, ILogger<Exception
             ServiceUnavailableException su => (503, "Service Unavailable", (object)su.Message),
             WhatsAppOnboardingException wo => (wo.StatusCode, StatusTitle(wo.StatusCode), (object)new { code = wo.Code, message = wo.Message }),
             CodedAppException ca => (ca.StatusCode, StatusTitle(ca.StatusCode), (object)new { code = ca.Code, message = ca.Message }),
+            // Someone saved the same Deal / Contact / Invoice first (stale rowVersion, or a concurrent delete).
+            DbUpdateConcurrencyException => (409, "Conflict", (object)new { code = "record_modified", message = "This record was changed by someone else. Reload it and try again." }),
             ExternalServiceException es => (502, "Bad Gateway", (object)es.Message),
             _ => (500, "Internal Server Error", (object)"An unexpected error occurred"),
         };

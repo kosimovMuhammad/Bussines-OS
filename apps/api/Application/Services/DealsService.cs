@@ -68,7 +68,7 @@ public class DealsService(IAppDbContext db, INotificationService notifications, 
             deal.Title, deal.Value, deal.Currency, deal.Stage.ToString(), deal.Probability, deal.ExpectedCloseDate,
             deal.OwnerId, deal.Owner?.Name, deal.CreatedAt, deal.UpdatedAt,
             deal.Tasks.Select(t => new DealTaskSummary(t.Id, t.Title, t.Status.ToString(), t.DueDate)).ToList(),
-            deal.IsArchived, deal.PipelineId, deal.StageId, StageNameOf(deal), deal.PipelineStage?.Type.ToString(), deal.PipelineStage?.Color, deal.LostReason);
+            deal.IsArchived, deal.PipelineId, deal.StageId, StageNameOf(deal), deal.PipelineStage?.Type.ToString(), deal.PipelineStage?.Color, deal.LostReason, deal.RowVersion.ToString());
     }
 
     public async Task<DealDto> CreateAsync(string companyId, CreateDealRequest request, CancellationToken cancellationToken = default)
@@ -122,6 +122,7 @@ public class DealsService(IAppDbContext db, INotificationService notifications, 
     {
         var deal = await db.Deals.Include(d => d.Contact).Include(d => d.Owner).Include(d => d.PipelineStage).SingleOrDefaultAsync(d => d.Id == id, cancellationToken)
             ?? throw new NotFoundException("Deal not found");
+        ConcurrencyGuard.Expect(db, deal, request.RowVersion);
 
         if (request.ContactId is not null)
         {
@@ -169,6 +170,7 @@ public class DealsService(IAppDbContext db, INotificationService notifications, 
     public async Task<DealDto> MoveAsync(string companyId, string id, MoveDealRequest request, CancellationToken cancellationToken = default)
     {
         var deal = await LoadForMoveAsync(id, cancellationToken);
+        ConcurrencyGuard.Expect(db, deal, request.RowVersion);
         var stage = await db.PipelineStages.SingleOrDefaultAsync(s => s.Id == request.StageId, cancellationToken)
             ?? throw new NotFoundException("Stage not found");
         var pipeline = await PipelineSupport.GetPipelineAsync(db, stage.PipelineId, cancellationToken);
@@ -270,7 +272,7 @@ public class DealsService(IAppDbContext db, INotificationService notifications, 
     private static DealDto ToDto(Deal d) => new(
         d.Id, d.CompanyId, d.ContactId, $"{d.Contact.FirstName} {d.Contact.LastName}".Trim(), d.Title, d.Value, d.Currency,
         d.Stage.ToString(), d.Probability, d.ExpectedCloseDate, d.OwnerId, d.Owner?.Name, d.CreatedAt, d.UpdatedAt, d.IsArchived,
-        d.PipelineId, d.StageId, StageNameOf(d), d.PipelineStage?.Type.ToString(), d.PipelineStage?.Color, d.LostReason);
+        d.PipelineId, d.StageId, StageNameOf(d), d.PipelineStage?.Type.ToString(), d.PipelineStage?.Color, d.LostReason, d.RowVersion.ToString());
 
     public async Task<BulkOperationResult> BulkUpdateAsync(string companyId, IReadOnlyList<string> ids, UpdateDealRequest patch, CancellationToken cancellationToken = default)
     {

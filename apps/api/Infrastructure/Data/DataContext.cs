@@ -119,6 +119,11 @@ public class DataContext(DbContextOptions<DataContext> options, ICurrentTenantCo
 
         modelBuilder.ApplyConfigurationsFromAssembly(Assembly.GetExecutingAssembly());
 
+        foreach (var entityType in modelBuilder.Model.GetEntityTypes().Where(t => typeof(IVersioned).IsAssignableFrom(t.ClrType)))
+        {
+            modelBuilder.Entity(entityType.ClrType).Property(nameof(IVersioned.RowVersion)).IsConcurrencyToken();
+        }
+
         foreach (var entityType in modelBuilder.Model.GetEntityTypes())
         {
             // Order matters: IBranchScoped/IContactBranchScoped both extend ITenantScoped, and
@@ -190,6 +195,28 @@ public class DataContext(DbContextOptions<DataContext> options, ICurrentTenantCo
                  (e.Contact == null
                     ? tenantContext.Role == Role.Owner || tenantContext.Role == Role.Admin
                     : tenantContext.Role == Role.Owner || e.Contact.BranchId == null || e.Contact.BranchId == tenantContext.BranchId)));
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        StampRowVersions();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        StampRowVersions();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+    }
+
+    // New value for every insert/update. The ORIGINAL value (what was read, or what the client sent as
+    // its expected version) is what the UPDATE ... WHERE rowVersion = @original compares against.
+    private void StampRowVersions()
+    {
+        foreach (var entry in ChangeTracker.Entries<IVersioned>().Where(e => e.State is EntityState.Added or EntityState.Modified))
+        {
+            entry.Entity.RowVersion = Guid.NewGuid();
+        }
     }
 
     private static string ToCamelCase(string pascalCase) =>

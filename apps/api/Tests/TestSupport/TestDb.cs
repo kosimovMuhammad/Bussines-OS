@@ -14,6 +14,11 @@ public sealed class TestDb : IDisposable
 
     public DataContext Context { get; }
 
+    private DbContextOptions<DataContext>? options;
+
+    // A second, independent context on the same in-memory database: another user / request. Dispose it yourself.
+    public DataContext OpenSecondContext() => new(options!, TenantContext);
+
     public CurrentTenantContext TenantContext { get; }
 
     // For tests of the backfill migration: a database as it was BEFORE MakeConversationIdRequired, i.e. with
@@ -38,6 +43,8 @@ public sealed class TestDb : IDisposable
         {
             builder.AddInterceptors(interceptors);
         }
+
+        options = builder.Options;
 
         TenantContext = new CurrentTenantContext();
         Context = new DataContext(builder.Options, TenantContext);

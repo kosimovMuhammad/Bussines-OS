@@ -5,7 +5,7 @@ namespace BusinessOS.Application.ViewModels.Invoicing;
 
 public record CreateInvoiceRequest(string? DealId, string ContactId, decimal Amount, string? Currency, DateTime DueDate, string? Notes);
 
-public record UpdateInvoiceRequest(string? DealId, string? ContactId, decimal? Amount, string? Currency, DateTime? DueDate, string? Notes);
+public record UpdateInvoiceRequest(string? DealId, string? ContactId, decimal? Amount, string? Currency, DateTime? DueDate, string? Notes, string? RowVersion = null);
 
 public record UpdateInvoiceStatusRequest(InvoiceStatus Status);
 
@@ -27,7 +27,8 @@ public record InvoiceDto(
     DateTime DueDate,
     string? Notes,
     DateTime CreatedAt,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    string? RowVersion = null);
 
 public record PaymentDto(string Id, string InvoiceId, decimal Amount, string Method, DateTime PaidAt, string? Notes);
 
@@ -49,8 +50,9 @@ public record InvoiceDetailDto(
     DateTime CreatedAt,
     DateTime UpdatedAt,
     IReadOnlyList<PaymentDto> Payments,
-    InvoiceContactSummaryDto Contact)
-    : InvoiceDto(Id, CompanyId, DealId, ContactId, ContactName, InvoiceNumber, Amount, Currency, Status, IssueDate, DueDate, Notes, CreatedAt, UpdatedAt);
+    InvoiceContactSummaryDto Contact,
+    string? RowVersion = null)
+    : InvoiceDto(Id, CompanyId, DealId, ContactId, ContactName, InvoiceNumber, Amount, Currency, Status, IssueDate, DueDate, Notes, CreatedAt, UpdatedAt, RowVersion);
 
 public class CreateInvoiceRequestValidator : AbstractValidator<CreateInvoiceRequest>
 {

@@ -3,10 +3,11 @@ using BusinessOS.Domain.Interfaces;
 
 namespace BusinessOS.Domain.Entities;
 
-public class Contact : IActivityLoggable, IArchivable, IBranchScoped
+public class Contact : IActivityLoggable, IArchivable, IBranchScoped, IVersioned
 {
     public string Id { get; set; } = Guid.NewGuid().ToString();
     public string CompanyId { get; set; } = string.Empty;
+    public Guid RowVersion { get; set; } = Guid.NewGuid();
     public Company Company { get; set; } = null!;
     // Null = not assigned to a branch - visible to every branch admin until claimed (see
     // DataContext's branch query filter). Only Role.Owner can assign/reassign this.

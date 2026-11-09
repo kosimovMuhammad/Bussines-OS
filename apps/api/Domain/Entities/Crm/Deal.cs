@@ -3,7 +3,7 @@ using BusinessOS.Domain.Enums;
 
 namespace BusinessOS.Domain.Entities;
 
-public class Deal : IActivityLoggable, IArchivable
+public class Deal : IActivityLoggable, IArchivable, IVersioned
 {
     public string Id { get; set; } = Guid.NewGuid().ToString();
     public string CompanyId { get; set; } = string.Empty;
@@ -24,6 +24,7 @@ public class Deal : IActivityLoggable, IArchivable
     public string? OwnerId { get; set; }
     public User? Owner { get; set; }
     public bool IsArchived { get; set; }
+    public Guid RowVersion { get; set; } = Guid.NewGuid();
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 

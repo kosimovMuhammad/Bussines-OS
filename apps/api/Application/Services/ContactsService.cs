@@ -76,7 +76,7 @@ public class ContactsService(IAppDbContext db, INotificationService notification
                 .OrderByDescending(cm => cm.Timestamp)
                 .Select(ToCommunicationSummary)
                 .ToList(),
-            contact.IsArchived, contact.BranchId, contact.Branch?.Name);
+            contact.IsArchived, contact.BranchId, contact.Branch?.Name, contact.RowVersion.ToString());
     }
 
     public Task<IReadOnlyList<TimelineEventDto>> GetTimelineAsync(string companyId, string id, CancellationToken cancellationToken = default) =>
@@ -125,6 +125,7 @@ public class ContactsService(IAppDbContext db, INotificationService notification
     {
         var contact = await db.Contacts.Include(c => c.Owner).Include(c => c.Branch).SingleOrDefaultAsync(c => c.Id == id, cancellationToken)
             ?? throw new NotFoundException("Contact not found");
+        ConcurrencyGuard.Expect(db, contact, request.RowVersion);
 
         if (request.OwnerId is not null)
         {
@@ -199,7 +200,7 @@ public class ContactsService(IAppDbContext db, INotificationService notification
 
     private static ContactDto ToDto(Contact c) => new(
         c.Id, c.CompanyId, c.FirstName, c.LastName, c.Email, c.Phone, c.Position, c.CompanyName, c.Notes,
-        c.OwnerId, c.Owner?.Name, c.Tags, c.CreatedAt, c.UpdatedAt, c.IsArchived, c.BranchId, c.Branch?.Name);
+        c.OwnerId, c.Owner?.Name, c.Tags, c.CreatedAt, c.UpdatedAt, c.IsArchived, c.BranchId, c.Branch?.Name, c.RowVersion.ToString());
 
     public async Task<BulkOperationResult> BulkUpdateAsync(string companyId, IReadOnlyList<string> ids, UpdateContactRequest patch, Role callerRole, CancellationToken cancellationToken = default)
     {

@@ -39,7 +39,7 @@ public record UpdatePipelineStageRequest(
 
 public record ReorderPipelineStagesRequest(List<string> StageIds);
 
-public record MoveDealRequest(string StageId, string? LostReason = null);
+public record MoveDealRequest(string StageId, string? LostReason = null, string? RowVersion = null);
 
 public record DealStageHistoryDto(
     string Id,

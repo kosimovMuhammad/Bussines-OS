@@ -1122,6 +1122,11 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("position");
 
+                    b.Property<Guid>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("rowVersion");
+
                     b.PrimitiveCollection<List<string>>("Tags")
                         .IsRequired()
                         .HasColumnType("text[]")
@@ -1431,6 +1436,11 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.Property<int>("Probability")
                         .HasColumnType("integer")
                         .HasColumnName("probability");
+
+                    b.Property<Guid>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("rowVersion");
 
                     b.Property<int>("Stage")
                         .HasColumnType("integer")
@@ -2117,6 +2127,11 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.Property<string>("Notes")
                         .HasColumnType("text")
                         .HasColumnName("notes");
+
+                    b.Property<Guid>("RowVersion")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uuid")
+                        .HasColumnName("rowVersion");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer")

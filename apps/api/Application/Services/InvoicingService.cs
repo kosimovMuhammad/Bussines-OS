@@ -43,7 +43,8 @@ public class InvoicingService(IAppDbContext db, INotificationService notificatio
             $"{invoice.Contact.FirstName} {invoice.Contact.LastName}".Trim(), invoice.InvoiceNumber, invoice.Amount,
             invoice.Currency, invoice.Status.ToString(), invoice.IssueDate, invoice.DueDate, invoice.Notes,
             invoice.CreatedAt, invoice.UpdatedAt, invoice.Payments.Select(ToPaymentDto).ToList(),
-            new InvoiceContactSummaryDto(invoice.Contact.Id, invoice.Contact.FirstName, invoice.Contact.LastName));
+            new InvoiceContactSummaryDto(invoice.Contact.Id, invoice.Contact.FirstName, invoice.Contact.LastName),
+            invoice.RowVersion.ToString());
     }
 
     public async Task<InvoiceDto> CreateAsync(string companyId, CreateInvoiceRequest request, CancellationToken cancellationToken = default)
@@ -93,6 +94,7 @@ public class InvoicingService(IAppDbContext db, INotificationService notificatio
     {
         var invoice = await db.Invoices.Include(i => i.Contact).SingleOrDefaultAsync(i => i.Id == id, cancellationToken)
             ?? throw new NotFoundException("Invoice not found");
+        ConcurrencyGuard.Expect(db, invoice, request.RowVersion);
 
         if (request.DealId is not null)
         {
@@ -211,5 +213,5 @@ public class InvoicingService(IAppDbContext db, INotificationService notificatio
 
     private static InvoiceDto ToDto(Invoice i) => new(
         i.Id, i.CompanyId, i.DealId, i.ContactId, $"{i.Contact.FirstName} {i.Contact.LastName}".Trim(),
-        i.InvoiceNumber, i.Amount, i.Currency, i.Status.ToString(), i.IssueDate, i.DueDate, i.Notes, i.CreatedAt, i.UpdatedAt);
+        i.InvoiceNumber, i.Amount, i.Currency, i.Status.ToString(), i.IssueDate, i.DueDate, i.Notes, i.CreatedAt, i.UpdatedAt, i.RowVersion.ToString());
 }
