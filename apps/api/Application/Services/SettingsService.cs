@@ -51,10 +51,11 @@ public class SettingsService(IAppDbContext db, ICompanyService companyService, I
         var settings = await GetOrCreateAsync(companyId, cancellationToken);
         if (request.Locale is not null) settings.Locale = request.Locale;
         if (request.Currency is not null) settings.Currency = request.Currency;
+        if (request.AutoCreateLeadDeals is not null) settings.AutoCreateLeadDeals = request.AutoCreateLeadDeals.Value;
         settings.UpdatedAt = DateTime.UtcNow;
 
         auditLog.Log(companyId, actorUserId, "settings.company_updated", "CompanySettings", settings.Id,
-            new { request.Name, request.Timezone, request.Locale, request.Currency });
+            new { request.Name, request.Timezone, request.Locale, request.Currency, request.AutoCreateLeadDeals });
         await db.SaveChangesAsync(cancellationToken);
 
         return ToCompanyDto(company, settings);

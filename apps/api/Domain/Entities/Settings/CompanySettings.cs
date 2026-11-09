@@ -21,6 +21,10 @@ public class CompanySettings : ITenantScoped
     public int SessionTimeoutMinutes { get; set; } = 60;
     public bool RequireTwoFactor { get; set; }
 
+    // Open a Lead deal (assigned round-robin to Sales users) for every contact created from a first inbound message.
+    public bool AutoCreateLeadDeals { get; set; }
+    public string? AutoLeadLastOwnerId { get; set; }
+
     public string? LogoUrl { get; set; }
     public string PrimaryColor { get; set; } = "#2563EB";
 

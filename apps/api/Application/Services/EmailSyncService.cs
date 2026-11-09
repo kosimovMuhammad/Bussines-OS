@@ -175,6 +175,7 @@ public class EmailSyncService(
                     FirstName = !string.IsNullOrWhiteSpace(mail.FromName) ? mail.FromName.Trim() : mail.FromEmail.Split('@')[0],
                 };
                 db.Contacts.Add(contact);
+                await AutoLeadDeals.AddForNewContactAsync(db, companyId, contact, cancellationToken);
             }
 
             var conversation = await ConversationWriter.FindOrAddAsync(

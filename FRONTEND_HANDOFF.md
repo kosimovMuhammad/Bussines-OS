@@ -473,3 +473,16 @@ Stage names are snapshots, so history stays readable after a rename or delete. A
 ### Migration `AddConfigurablePipelines`
 
 Creates `pipelines`, `pipeline_stages`, `deal_stage_history` and adds `deals.pipelineId`, `deals.stageId`, `deals.lostReason` (all nullable). In the same migration every company gets a default pipeline with the six stages and every deal gets its `pipelineId`/`stageId` from its current `stage`. `Deal.Stage` and `probability` are not touched. The data step is idempotent. New companies get the pipeline at registration.
+
+## 16. Auto-create a Lead deal for a new contact (2026-11-09)
+
+Optional, **off by default**, per company. Turn it on with `PATCH /settings/company { "autoCreateLeadDeals": true }` (or `PATCH /settings` with `company.autoCreateLeadDeals`); `GET /settings/company` returns `autoCreateLeadDeals` (new field appended to `CompanySettingsDto`, default `false`).
+
+When it is on and an inbound message from an unknown sender makes the system **create a new contact** (WhatsApp, Telegram, Instagram, Email), a deal is created in the same transaction:
+
+- `title` = `New lead: <contact name>`, `value` 0, on the **default pipeline's first open stage** (`stage` = `Lead`), with the usual first `deal_stage_history` row (`changedById = null`).
+- `ownerId` is assigned **round-robin** among the company's **active users with role `Sales`**, in order of account creation; the rotation continues after the previous assignee, so users who join or leave do not reset it. No Sales user -> the deal is unassigned.
+- Only for a contact created by the message. A message from an existing contact, a second message from the same contact, or a contact created by hand never creates a deal.
+- Automatic leads are **not** counted against the plan's max-deals limit (there is no user request to reject), and no `DealAssigned` notification is sent to the owner.
+
+Migration `AddAutoCreateLeadDeals` adds `company_settings.autoCreateLeadDeals` (default `false`) and `autoLeadLastOwnerId`.

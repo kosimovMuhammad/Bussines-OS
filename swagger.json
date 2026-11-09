@@ -40787,6 +40787,9 @@
           },
           "currency": {
             "type": "string"
+          },
+          "autoCreateLeadDeals": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -47081,6 +47084,10 @@
           },
           "currency": {
             "type": "string",
+            "nullable": true
+          },
+          "autoCreateLeadDeals": {
+            "type": "boolean",
             "nullable": true
           }
         },

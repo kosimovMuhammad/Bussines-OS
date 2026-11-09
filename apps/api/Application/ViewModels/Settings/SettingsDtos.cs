@@ -2,7 +2,7 @@ using FluentValidation;
 
 namespace BusinessOS.Application.ViewModels.Settings;
 
-public record CompanySettingsDto(string Name, string Timezone, string Locale, string Currency);
+public record CompanySettingsDto(string Name, string Timezone, string Locale, string Currency, bool AutoCreateLeadDeals = false);
 
 public record SecuritySettingsDto(
     int PasswordMinLength,
@@ -16,7 +16,7 @@ public record BrandingSettingsDto(string? LogoUrl, string PrimaryColor);
 
 public record AllSettingsDto(CompanySettingsDto Company, SecuritySettingsDto Security, BrandingSettingsDto Branding);
 
-public record UpdateCompanySettingsRequest(string? Name, string? Timezone, string? Locale, string? Currency);
+public record UpdateCompanySettingsRequest(string? Name, string? Timezone, string? Locale, string? Currency, bool? AutoCreateLeadDeals = null);
 
 public record UpdateSecuritySettingsRequest(
     int? PasswordMinLength,

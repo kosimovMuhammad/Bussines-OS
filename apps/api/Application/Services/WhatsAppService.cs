@@ -175,6 +175,7 @@ public class WhatsAppService(
                 CompanyId = account.CompanyId, FirstName = message.ProfileName ?? message.From, Phone = message.From, NameSource = NameSource.Auto,
             };
             db.Contacts.Add(contact);
+            await AutoLeadDeals.AddForNewContactAsync(db, account.CompanyId, contact, cancellationToken);
         }
         else if (contact.NameSource == NameSource.Auto && !string.IsNullOrWhiteSpace(message.ProfileName) && contact.FirstName != message.ProfileName)
         {

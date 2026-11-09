@@ -990,6 +990,14 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("id");
 
+                    b.Property<bool>("AutoCreateLeadDeals")
+                        .HasColumnType("boolean")
+                        .HasColumnName("autoCreateLeadDeals");
+
+                    b.Property<string>("AutoLeadLastOwnerId")
+                        .HasColumnType("text")
+                        .HasColumnName("autoLeadLastOwnerId");
+
                     b.Property<string>("CompanyId")
                         .IsRequired()
                         .HasColumnType("text")

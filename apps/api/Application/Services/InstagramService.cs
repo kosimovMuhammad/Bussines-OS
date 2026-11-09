@@ -556,6 +556,7 @@ public class InstagramService(
             // nothing is lost while waiting for a manual link.
             contact = CreateAutoContact(account.CompanyId, link);
             db.Contacts.Add(contact);
+            await AutoLeadDeals.AddForNewContactAsync(db, account.CompanyId, contact, cancellationToken);
             link.ContactId = contact.Id;
             link.LinkMethod = InstagramLinkMethod.AutoCreated;
             link.LinkedAt = DateTime.UtcNow;
