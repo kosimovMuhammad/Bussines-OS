@@ -5,7 +5,6 @@ using BusinessOS.WebApi.Webhooks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace BusinessOS.WebApi.Controllers;
@@ -18,7 +17,7 @@ namespace BusinessOS.WebApi.Controllers;
 [AllowAnonymous]
 public class InstagramWebhookController(
     IConfiguration configuration,
-    IBackgroundTaskQueue queue,
+    IInboundWebhookInbox inbox,
     ILogger<InstagramWebhookController> logger) : ControllerBase
 {
     [HttpGet]
@@ -53,11 +52,8 @@ public class InstagramWebhookController(
         var rawBody = Encoding.UTF8.GetString(rawBytes);
         logger.LogInformation("Instagram webhook received, queuing for processing");
 
-        await queue.QueueAsync(async (sp, token) =>
-        {
-            var service = sp.GetRequiredService<IInstagramService>();
-            await service.ProcessWebhookAsync(rawBody, token);
-        });
+        // Identical body = Meta retrying the same delivery. Messages inside are also deduplicated by their mid.
+        await inbox.EnqueueAsync(WebhookProviders.Instagram, "update", $"body:{InboundWebhookInbox.Hash(rawBody)}", rawBody, ct);
 
         return Ok(new { received = true });
     }

@@ -308,3 +308,19 @@ public class CallLogConfiguration : IEntityTypeConfiguration<CallLog>
         builder.HasIndex(c => new { c.CompanyId, c.CalleeUserId, c.StartedAt });
     }
 }
+
+public class InboundWebhookEventConfiguration : IEntityTypeConfiguration<InboundWebhookEvent>
+{
+    public void Configure(EntityTypeBuilder<InboundWebhookEvent> builder)
+    {
+        builder.ToTable("inbound_webhook_events");
+        builder.Property(e => e.Provider).HasMaxLength(20);
+        builder.Property(e => e.Kind).HasMaxLength(20);
+        builder.Property(e => e.DedupeKey).HasMaxLength(200);
+
+        // A provider retry of the same delivery is stored once (rows without a key are not deduplicated).
+        builder.HasIndex(e => new { e.Provider, e.DedupeKey }).IsUnique().HasFilter("\"dedupeKey\" IS NOT NULL");
+        // What the worker scans: due Pending rows and expired Processing leases.
+        builder.HasIndex(e => new { e.Status, e.NextAttemptAt });
+    }
+}

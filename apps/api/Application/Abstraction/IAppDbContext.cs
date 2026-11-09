@@ -27,6 +27,7 @@ public interface IAppDbContext
     DbSet<ApiKey> ApiKeys { get; }
     DbSet<Contact> Contacts { get; }
     DbSet<Deal> Deals { get; }
+    DbSet<InboundWebhookEvent> InboundWebhookEvents { get; }
     DbSet<Pipeline> Pipelines { get; }
     DbSet<PipelineStage> PipelineStages { get; }
     DbSet<DealStageHistory> DealStageHistory { get; }

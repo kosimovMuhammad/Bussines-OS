@@ -17,6 +17,9 @@ public static class DependencyInjection
         services.AddScoped<IContactsService, ContactsService>();
         services.AddScoped<IDealsService, DealsService>();
         services.AddScoped<IPipelinesService, PipelinesService>();
+        services.AddScoped<IInboundWebhookInbox, InboundWebhookInbox>();
+        services.AddScoped<IInboundWebhookProcessor, InboundWebhookProcessor>();
+        services.AddScoped<InboundWebhookRunner>();
         services.AddScoped<ITasksService, TasksService>();
         services.AddScoped<ITimeEntriesService, TimeEntriesService>();
         services.AddScoped<ICommunicationsService, CommunicationsService>();

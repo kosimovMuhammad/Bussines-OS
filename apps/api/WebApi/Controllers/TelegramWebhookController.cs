@@ -2,14 +2,13 @@ using BusinessOS.Application.Abstraction;
 using BusinessOS.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace BusinessOS.WebApi.Controllers;
 
 [ApiController]
 [Route("webhooks/telegram")]
 [AllowAnonymous]
-public class TelegramWebhookController(IBackgroundTaskQueue queue) : ControllerBase
+public class TelegramWebhookController(IInboundWebhookInbox inbox) : ControllerBase
 {
     [HttpPost("{secret}")]
     [RequestSizeLimit(BusinessOS.WebApi.Webhooks.WebhookSecurity.MaxWebhookBodyBytes)]
@@ -30,12 +29,26 @@ public class TelegramWebhookController(IBackgroundTaskQueue queue) : ControllerB
         var rawBody = await reader.ReadToEndAsync(ct);
         Request.Body.Position = 0;
 
-        await queue.QueueAsync(async (sp, token) =>
-        {
-            var service = sp.GetRequiredService<ITelegramService>();
-            await service.ProcessWebhookAsync(secret, rawBody, token);
-        });
+        // Stored before answering 200, so a restart cannot lose an update Telegram already considers delivered.
+        // update_id is unique per bot, so a Telegram retry of the same update is stored once.
+        await inbox.EnqueueAsync(WebhookProviders.Telegram, "update", UpdateKey(secret, rawBody),
+            InboundWebhookProcessor.Write(new TelegramWebhookPayload(secret, rawBody)), ct);
 
         return Ok(new { received = true });
+    }
+
+    private static string? UpdateKey(string secret, string rawBody)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(rawBody);
+            return doc.RootElement.TryGetProperty("update_id", out var id) && id.TryGetInt64(out var value)
+                ? $"{InboundWebhookInbox.Hash(secret)}:{value}"
+                : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
     }
 }

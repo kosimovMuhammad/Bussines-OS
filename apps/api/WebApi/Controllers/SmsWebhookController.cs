@@ -12,7 +12,7 @@ namespace BusinessOS.WebApi.Controllers;
 [ApiController]
 [Route("webhooks/sms")]
 [AllowAnonymous]
-public class SmsWebhookController(IBackgroundTaskQueue queue) : ControllerBase
+public class SmsWebhookController(IInboundWebhookInbox inbox) : ControllerBase
 {
     [HttpPost("{secret}")]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -21,10 +21,7 @@ public class SmsWebhookController(IBackgroundTaskQueue queue) : ControllerBase
         using var reader = new StreamReader(Request.Body, Encoding.UTF8);
         var raw = await reader.ReadToEndAsync(ct);
 
-        await queue.QueueAsync(async (sp, token) =>
-        {
-            await sp.GetRequiredService<ISmsService>().ProcessCallbackAsync(secret, raw, token);
-        });
+        await inbox.EnqueueAsync(WebhookProviders.Sms, "callback", null, InboundWebhookProcessor.Write(new SmsCallbackPayload(secret, raw)), ct);
         return Ok(new { received = true });
     }
 }

@@ -108,6 +108,18 @@ persist the result, notify the frontend.
 | TLS | terminate at the reverse proxy / tunnel |
 | Secrets out of the repository | done (user-secrets / environment variables) |
 
+## Inbound webhooks: durable outbox
+
+WhatsApp, Telegram, Instagram and SMS-callback webhooks are no longer handed to the in-memory `BackgroundTaskQueue`.
+The controller verifies the signature/secret, **stores the delivery in `inbound_webhook_events` (Postgres) and only then answers 200**, so a restart can no longer lose a message the provider thinks it delivered.
+
+- `InboundWebhookHostedService` polls the table (1 s when idle) and `InboundWebhookRunner` claims due rows with an atomic `UPDATE`, processes them one at a time in arrival order and marks them `Done`.
+- Failures are retried with exponential backoff (5 s doubling, capped at 15 min); after 8 attempts a row is parked as `Failed` (kept 30 days, `lastError` holds the exception). `Done` rows are purged after 7 days.
+- A worker that dies mid-row leaves it `Processing` with a 5-minute lease; once the lease expires another pass reclaims it. Several API instances can run side by side.
+- Idempotency, two layers: a unique `(provider, dedupeKey)` index (WhatsApp `msg:<wamid>`, Telegram `<secret hash>:<update_id>`, Instagram body hash) stores a provider retry once, and the services themselves skip a `ProviderMessageId` they already processed, so an at-least-once redelivery after a crash cannot duplicate a message.
+- Payloads include the Telegram / SMS path secret (the same value already stored on the account row) until the row is purged.
+- Still on the in-memory queue (loss on restart is acceptable): notifications, email sending, entity-change/workflow events, Google Calendar push pings.
+
 ## Configuration
 
 See `README.md` and `apps/api/WebApi/user-secrets.example.json`.

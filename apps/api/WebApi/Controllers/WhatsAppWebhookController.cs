@@ -6,7 +6,6 @@ using BusinessOS.WebApi.Webhooks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace BusinessOS.WebApi.Controllers;
@@ -14,7 +13,7 @@ namespace BusinessOS.WebApi.Controllers;
 [ApiController]
 [Route("webhooks/whatsapp")]
 [AllowAnonymous]
-public class WhatsAppWebhookController(IConfiguration configuration, IBackgroundTaskQueue queue, ILogger<WhatsAppWebhookController> logger) : ControllerBase
+public class WhatsAppWebhookController(IConfiguration configuration, IInboundWebhookInbox inbox, ILogger<WhatsAppWebhookController> logger) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType(StatusCodes.Status200OK)]
@@ -55,20 +54,15 @@ public class WhatsAppWebhookController(IConfiguration configuration, IBackground
         var messages = WhatsAppWebhookParser.ExtractIncomingMessages(json);
         foreach (var message in messages)
         {
-            await queue.QueueAsync(async (sp, token) =>
-            {
-                var service = sp.GetRequiredService<IWhatsAppService>();
-                await service.ProcessIncomingMessageAsync(message, token);
-            });
+            // Meta retries until it sees 200; the wamid makes the retry a no-op.
+            await inbox.EnqueueAsync(WebhookProviders.WhatsApp, "message", $"msg:{message.ProviderMessageId}",
+                InboundWebhookProcessor.Write(message), ct);
         }
 
         foreach (var reaction in WhatsAppWebhookParser.ExtractIncomingReactions(json))
         {
-            await queue.QueueAsync(async (sp, token) =>
-            {
-                var service = sp.GetRequiredService<IWhatsAppService>();
-                await service.ProcessIncomingReactionAsync(reaction, token);
-            });
+            // No dedupe key: reacting with the same emoji again later is a real, separate event.
+            await inbox.EnqueueAsync(WebhookProviders.WhatsApp, "reaction", null, InboundWebhookProcessor.Write(reaction), ct);
         }
 
         return Ok(new { received = true });

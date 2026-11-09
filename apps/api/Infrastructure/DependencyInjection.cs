@@ -117,6 +117,7 @@ public static class DependencyInjection
 
         services.AddSingleton<IBackgroundTaskQueue, BackgroundTaskQueue>();
         services.AddHostedService<QueuedHostedService>();
+        services.AddHostedService<InboundWebhookHostedService>();
         services.AddHostedService<WorkflowSchedulerHostedService>();
         services.AddHostedService<InstagramTokenRefreshHostedService>();
         services.AddHostedService<ProfileRefreshHostedService>();
