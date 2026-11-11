@@ -48,7 +48,8 @@ public class AuthService(
             PasswordHash = await passwordHasher.HashAsync(request.Password),
             Role = Role.Owner,
             Status = UserStatus.PendingVerification,
-            OnboardingRole = request.Role,
+            OnboardingRole = string.IsNullOrEmpty(request.Role) ? null : request.Role,
+            Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
         };
 
         db.Companies.Add(company);

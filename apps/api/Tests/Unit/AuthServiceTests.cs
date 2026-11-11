@@ -168,7 +168,7 @@ public class AuthServiceTests
         s.Db.Context.SubscriptionPlans.Add(new SubscriptionPlan { Id = "plan-pro", Name = "Pro", PriceMonthly = 650, PriceYearly = 6500 });
         await s.Db.Context.SaveChangesAsync();
 
-        var result = await s.Service.RegisterAsync(new RegisterRequest("NewCo", "Bob", "bob@newco.tj", "password123", OnboardingRoles.Founder));
+        var result = await s.Service.RegisterAsync(new RegisterRequest("NewCo", "Bob", "bob@newco.tj", "password123", Phone: " +992 90 123 45 67 "));
 
         Assert.Equal("bob@newco.tj", result.Email);
         Assert.True(result.RequiresVerification);
@@ -176,6 +176,7 @@ public class AuthServiceTests
         Assert.Equal(UserStatus.PendingVerification, user.Status);
         Assert.Equal(Role.Owner, user.Role);
         Assert.NotNull(user.RbacRoleId);
+        Assert.Equal("+992 90 123 45 67", user.Phone);
         Assert.NotNull(user.EmailVerificationCodeHash);
         Assert.True(user.EmailVerificationCodeExpiresAt > DateTime.UtcNow);
         var sub = await s.Db.Context.Subscriptions.IgnoreQueryFilters().SingleAsync(x => x.CompanyId == user.CompanyId);
@@ -421,9 +422,14 @@ public class AuthServiceTests
         Assert.False(new LoginRequestValidator().Validate(new LoginRequest("a@b.tj", "")).IsValid);
 
         var register = new RegisterRequestValidator();
-        Assert.True(register.Validate(new RegisterRequest("Co", "Bob", "a@b.tj", "password123", OnboardingRoles.Founder)).IsValid);
-        Assert.False(register.Validate(new RegisterRequest("Co", "Bob", "a@b.tj", "short", OnboardingRoles.Founder)).IsValid);
-        Assert.False(register.Validate(new RegisterRequest("Co", "Bob", "a@b.tj", "password123", "wizard")).IsValid);
+        const string phone = "+992 90 123 45 67";
+        Assert.True(register.Validate(new RegisterRequest("Co", "Bob", "a@b.tj", "password123", OnboardingRoles.Founder, phone)).IsValid);
+        // The onboarding role is optional now; the phone is required and must look like one.
+        Assert.True(register.Validate(new RegisterRequest("Co", "Bob", "a@b.tj", "password123", Phone: phone)).IsValid);
+        Assert.False(register.Validate(new RegisterRequest("Co", "Bob", "a@b.tj", "password123")).IsValid);
+        Assert.False(register.Validate(new RegisterRequest("Co", "Bob", "a@b.tj", "password123", Phone: "12-34")).IsValid);
+        Assert.False(register.Validate(new RegisterRequest("Co", "Bob", "a@b.tj", "short", OnboardingRoles.Founder, phone)).IsValid);
+        Assert.False(register.Validate(new RegisterRequest("Co", "Bob", "a@b.tj", "password123", "wizard", phone)).IsValid);
 
         Assert.True(new VerifyEmailRequestValidator().Validate(new VerifyEmailRequest("a@b.tj", "123456")).IsValid);
         Assert.False(new VerifyEmailRequestValidator().Validate(new VerifyEmailRequest("a@b.tj", "123")).IsValid);

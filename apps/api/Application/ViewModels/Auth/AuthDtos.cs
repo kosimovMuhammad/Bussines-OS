@@ -4,7 +4,9 @@ using FluentValidation;
 
 namespace BusinessOS.Application.ViewModels.Auth;
 
-public record RegisterRequest(string CompanyName, string Name, string Email, string Password, string Role);
+// Role is the optional onboarding survey answer ("what do you do"), not a permission:
+// whoever registers a company always becomes its Owner. Phone is the owner's contact number.
+public record RegisterRequest(string CompanyName, string Name, string Email, string Password, string? Role = null, string? Phone = null);
 
 public record LoginRequest(string Email, string Password);
 
@@ -28,8 +30,12 @@ public class RegisterRequestValidator : AbstractValidator<RegisterRequest>
         RuleFor(x => x.Name).NotEmpty();
         RuleFor(x => x.Email).NotEmpty().EmailAddress();
         RuleFor(x => x.Password).NotEmpty().MinimumLength(8);
-        RuleFor(x => x.Role).NotEmpty().Must(r => OnboardingRoles.All.Contains(r))
+        RuleFor(x => x.Role).Must(r => OnboardingRoles.All.Contains(r!))
+            .When(x => !string.IsNullOrEmpty(x.Role))
             .WithMessage($"Role must be one of: {string.Join(", ", OnboardingRoles.All)}");
+        // Same format rule as CompleteProfileRequest's phone.
+        RuleFor(x => x.Phone).NotEmpty().Matches(@"^\+?[0-9\s\-()]{9,20}$")
+            .Must(p => p is not null && p.Count(char.IsDigit) is >= 9 and <= 15).WithMessage("Phone must have 9 to 15 digits");
     }
 }
 
