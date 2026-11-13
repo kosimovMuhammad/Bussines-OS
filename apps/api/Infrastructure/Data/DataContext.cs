@@ -133,6 +133,10 @@ public class DataContext(DbContextOptions<DataContext> options, ICurrentTenantCo
             {
                 ApplyConversationFilter(modelBuilder);
             }
+            else if (entityType.ClrType == typeof(Communication))
+            {
+                ApplyCommunicationFilter(modelBuilder);
+            }
             else if (typeof(IBranchScoped).IsAssignableFrom(entityType.ClrType))
             {
                 ApplyBranchFilterMethod.MakeGenericMethod(entityType.ClrType).Invoke(this, [modelBuilder]);
@@ -194,7 +198,24 @@ public class DataContext(DbContextOptions<DataContext> options, ICurrentTenantCo
                 (e.CompanyId == tenantContext.CompanyId &&
                  (e.Contact == null
                     ? tenantContext.Role == Role.Owner || tenantContext.Role == Role.Admin
-                    : tenantContext.Role == Role.Owner || e.Contact.BranchId == null || e.Contact.BranchId == tenantContext.BranchId)));
+                    : tenantContext.Role == Role.Owner || e.Contact.BranchId == null || e.Contact.BranchId == tenantContext.BranchId) &&
+                 // Agents (Sales/Support/Employee, see RoleScopes): only their own chats and the unassigned queue.
+                 (!(tenantContext.Role == Role.Sales || tenantContext.Role == Role.Support || tenantContext.Role == Role.Employee) ||
+                  e.AssignedUserId == null || e.AssignedUserId == tenantContext.UserId)));
+    }
+
+    // Messages: the contact-branch rule, plus the agent rule of the conversation they belong to, so the
+    // legacy /communications endpoints and search cannot show a colleague's chat either.
+    private void ApplyCommunicationFilter(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<Communication>()
+            .HasQueryFilter(e =>
+                (tenantContext.CompanyId == null || e.CompanyId == tenantContext.CompanyId) &&
+                (tenantContext.CompanyId == null || tenantContext.Role == Role.Owner ||
+                 e.Contact == null || e.Contact.BranchId == null || e.Contact.BranchId == tenantContext.BranchId) &&
+                (tenantContext.CompanyId == null ||
+                 !(tenantContext.Role == Role.Sales || tenantContext.Role == Role.Support || tenantContext.Role == Role.Employee) ||
+                 e.Conversation == null || e.Conversation.AssignedUserId == null || e.Conversation.AssignedUserId == tenantContext.UserId));
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

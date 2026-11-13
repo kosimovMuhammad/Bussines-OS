@@ -25,7 +25,7 @@ public class TenantContextMiddleware(RequestDelegate next)
                 return;
             }
 
-            tenantContext.Set(companyId, role, branchId);
+            tenantContext.Set(companyId, role, branchId, userId);
             userContext.Set(userId, companyId, role, branchId);
         }
 

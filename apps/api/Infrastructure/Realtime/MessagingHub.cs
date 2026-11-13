@@ -40,7 +40,10 @@ public class MessagingHub(IServiceScopeFactory scopeFactory, ICallService calls,
 
         var (companyId, userId, role, branchId) = identity;
         var cameOnline = presence.Connected(companyId, userId, Context.ConnectionId);
-        await Groups.AddToGroupAsync(Context.ConnectionId, GroupNames.All(companyId));
+        // Presence is company-wide for everyone. Chat traffic is not: agents (Sales/Support/Employee) stay out of
+        // the "all"/"branch" groups and only get their own chats (user group) and the unassigned queue ("agents").
+        await Groups.AddToGroupAsync(Context.ConnectionId, GroupNames.Presence(companyId));
+        await Groups.AddToGroupAsync(Context.ConnectionId, role.IsAgent() ? GroupNames.Agents(companyId) : GroupNames.All(companyId));
         await Groups.AddToGroupAsync(Context.ConnectionId, GroupNames.User(companyId, userId));
         if (role == Role.Owner)
         {
@@ -54,12 +57,12 @@ public class MessagingHub(IServiceScopeFactory scopeFactory, ICallService calls,
 
         if (!string.IsNullOrEmpty(branchId))
         {
-            await Groups.AddToGroupAsync(Context.ConnectionId, GroupNames.Branch(companyId, branchId));
+            await Groups.AddToGroupAsync(Context.ConnectionId, role.IsAgent() ? GroupNames.AgentsBranch(companyId, branchId) : GroupNames.Branch(companyId, branchId));
         }
 
         if (cameOnline)
         {
-            await Clients.Group(GroupNames.All(companyId)).SendAsync("PresenceChanged", new PresenceChangedEvent(userId, true, null));
+            await Clients.Group(GroupNames.Presence(companyId)).SendAsync("PresenceChanged", new PresenceChangedEvent(userId, true, null));
         }
 
         await base.OnConnectedAsync();
@@ -99,7 +102,7 @@ public class MessagingHub(IServiceScopeFactory scopeFactory, ICallService calls,
             // presence persistence must not break the disconnect
         }
 
-        await Clients.Group(GroupNames.All(identity.CompanyId)).SendAsync("PresenceChanged", new PresenceChangedEvent(identity.UserId, false, seenAt));
+        await Clients.Group(GroupNames.Presence(identity.CompanyId)).SendAsync("PresenceChanged", new PresenceChangedEvent(identity.UserId, false, seenAt));
     }
 
     // ------------------------------------------------------------------ internal calls (WebRTC signaling)
@@ -206,7 +209,7 @@ public class MessagingHub(IServiceScopeFactory scopeFactory, ICallService calls,
     {
         await using var scope = scopeFactory.CreateAsyncScope();
         return await scope.ServiceProvider.GetRequiredService<IConversationAccess>()
-            .CanAccessAsync(identity.CompanyId, identity.Role, identity.BranchId, conversationId, Context.ConnectionAborted);
+            .CanAccessAsync(identity.CompanyId, identity.Role, identity.BranchId, conversationId, Context.ConnectionAborted, identity.UserId);
     }
 
     private static async Task<string> UserNameAsync(IServiceProvider services, Identity identity)
@@ -234,7 +237,11 @@ internal record Identity(string CompanyId, string UserId, Role Role, string? Bra
 
 internal static class GroupNames
 {
+    // Everyone except agents (they see only their own chats - RoleScopes).
     public static string All(string companyId) => $"company:{companyId}:all";
+    public static string Presence(string companyId) => $"company:{companyId}:presence";
+    public static string Agents(string companyId) => $"company:{companyId}:agents";
+    public static string AgentsBranch(string companyId, string branchId) => $"company:{companyId}:agents:branch:{branchId}";
     public static string Owners(string companyId) => $"company:{companyId}:owners";
     public static string Admins(string companyId) => $"company:{companyId}:admins";
     public static string Branch(string companyId, string branchId) => $"company:{companyId}:branch:{branchId}";

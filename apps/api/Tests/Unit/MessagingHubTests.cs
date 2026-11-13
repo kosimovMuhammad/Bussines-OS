@@ -149,8 +149,16 @@ public class MessagingHubTests
         Assert.Contains(("conn-1", $"company:{f.Company.Id}:all"), f.Groups.Members);
         Assert.Contains(("conn-1", $"company:{f.Company.Id}:owners"), f.Groups.Members);
         Assert.Contains(("conn-1", $"company:{f.Company.Id}:user:{f.Olga.Id}"), f.Groups.Members);
-        Assert.Contains(("conn-2", $"company:{f.Company.Id}:branch:{f.North.Id}"), f.Groups.Members);
+        Assert.Contains(("conn-1", $"company:{f.Company.Id}:presence"), f.Groups.Members);
         Assert.DoesNotContain(("conn-2", $"company:{f.Company.Id}:owners"), f.Groups.Members);
+
+        // Sales is an agent (RoleScopes): presence + own user group + the unassigned-queue groups, never the
+        // all/branch chat groups that would leak colleagues' chats.
+        Assert.Contains(("conn-2", $"company:{f.Company.Id}:presence"), f.Groups.Members);
+        Assert.Contains(("conn-2", $"company:{f.Company.Id}:agents"), f.Groups.Members);
+        Assert.Contains(("conn-2", $"company:{f.Company.Id}:agents:branch:{f.North.Id}"), f.Groups.Members);
+        Assert.DoesNotContain(("conn-2", $"company:{f.Company.Id}:all"), f.Groups.Members);
+        Assert.DoesNotContain(("conn-2", $"company:{f.Company.Id}:branch:{f.North.Id}"), f.Groups.Members);
 
         var anonymous = new MessagingHub(f.Services.GetRequiredService<IServiceScopeFactory>(), new NoCalls(), new PresenceTracker()) { Context = new FakeContext("c", new ClaimsPrincipal(new ClaimsIdentity())), Groups = f.Groups, Clients = f.Clients };
         await anonymous.OnConnectedAsync();

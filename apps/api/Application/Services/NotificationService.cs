@@ -247,6 +247,8 @@ public class NotificationService(
             .Where(u => contact is null
                 ? u.Role is Role.Owner or Role.Admin
                 : u.Role == Role.Owner || contact.BranchId == null || contact.BranchId == u.BranchId)
+            // Agents: only their own chats and the unassigned queue (RoleScopes).
+            .Where(u => !u.Role.IsAgent() || conversation.AssignedUserId == null || conversation.AssignedUserId == u.Id)
             .Select(u => u.Id)
             .ToList();
         if (recipients.Count == 0)

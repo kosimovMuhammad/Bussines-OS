@@ -36,8 +36,21 @@ public class SignalRRealtimeNotifier(IHubContext<MessagingHub> hub) : IRealtimeN
             return hub.Clients.Groups(GroupNames.Owners(e.CompanyId), GroupNames.Admins(e.CompanyId)).SendAsync(e.Name, e.Payload, cancellationToken);
         }
 
-        return e.BranchId is null
-            ? hub.Clients.Group(GroupNames.All(e.CompanyId)).SendAsync(e.Name, e.Payload, cancellationToken)
-            : hub.Clients.Groups(GroupNames.Owners(e.CompanyId), GroupNames.Branch(e.CompanyId, e.BranchId)).SendAsync(e.Name, e.Payload, cancellationToken);
+        var groups = e.BranchId is null
+            ? new List<string> { GroupNames.All(e.CompanyId) }
+            : [GroupNames.Owners(e.CompanyId), GroupNames.Branch(e.CompanyId, e.BranchId)];
+
+        // Agents: the assignee (whatever their role, the user group is harmless for supervisors - the client
+        // de-duplicates by id) or, for an unassigned chat, every agent who could pick it up.
+        if (e.AssignedUserId is not null)
+        {
+            groups.Add(GroupNames.User(e.CompanyId, e.AssignedUserId));
+        }
+        else
+        {
+            groups.Add(e.BranchId is null ? GroupNames.Agents(e.CompanyId) : GroupNames.AgentsBranch(e.CompanyId, e.BranchId));
+        }
+
+        return hub.Clients.Groups(groups).SendAsync(e.Name, e.Payload, cancellationToken);
     }
 }

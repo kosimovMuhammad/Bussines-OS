@@ -733,7 +733,7 @@ public class MessageActionsService(
 
         try
         {
-            await notifier.PublishAsync(new ChatEvent(conversation.CompanyId, conversation.Id, contact?.BranchId, conversation.ContactId is null, name, payload), cancellationToken);
+            await notifier.PublishAsync(new ChatEvent(conversation.CompanyId, conversation.Id, contact?.BranchId, conversation.ContactId is null, name, payload, conversation.AssignedUserId), cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {

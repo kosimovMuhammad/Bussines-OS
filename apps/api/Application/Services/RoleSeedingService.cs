@@ -21,13 +21,8 @@ public class RoleSeedingService(IAppDbContext db) : IRoleSeedingService
 
         var allPermissions = await db.Permissions.AsNoTracking().ToListAsync(cancellationToken);
 
-        // Audit is sensitive governance data - Manager/Member/ReadOnly get no grant on it at
-        // all by default (not even Read), unlike every other module. Matches the
-        // AddSecurityAndVisibilityPhase migration's seed for pre-existing companies.
-        var readPermissionIds = allPermissions
-            .Where(p => p.Key.EndsWith(".read") && p.Module != nameof(ModuleName.Audit))
-            .Select(p => p.Id)
-            .ToList();
+        // Per-role defaults live in SystemRoles (the RoleDefaultsV2 migration applies the same matrix to
+        // companies created before it).
         var allPermissionIds = allPermissions.Select(p => p.Id).ToList();
 
         foreach (var (name, description, fullAccess) in missing)
@@ -42,7 +37,11 @@ public class RoleSeedingService(IAppDbContext db) : IRoleSeedingService
             db.Roles.Add(role);
             existingRoles[name] = role;
 
-            foreach (var permissionId in fullAccess ? allPermissionIds : readPermissionIds)
+            var defaults = SystemRoles.DefaultPermissionKeys(name);
+            var permissionIds = fullAccess
+                ? allPermissionIds
+                : allPermissions.Where(p => defaults.Contains(p.Key)).Select(p => p.Id).ToList();
+            foreach (var permissionId in permissionIds)
             {
                 db.RolePermissions.Add(new RolePermission
                 {

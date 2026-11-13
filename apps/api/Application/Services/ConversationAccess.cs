@@ -12,18 +12,25 @@ namespace BusinessOS.Application.Services;
 //   * with a contact              -> Owner, or the contact has no branch, or it is the caller's branch.
 public interface IConversationAccess
 {
-    Task<bool> CanAccessAsync(string companyId, Role role, string? branchId, string conversationId, CancellationToken cancellationToken = default);
+    // userId is required for agents (Sales/Support/Employee): they only see chats assigned to them or unassigned.
+    Task<bool> CanAccessAsync(string companyId, Role role, string? branchId, string conversationId, CancellationToken cancellationToken = default, string? userId = null);
 }
 
 public class ConversationAccess(IAppDbContext db) : IConversationAccess
 {
-    public async Task<bool> CanAccessAsync(string companyId, Role role, string? branchId, string conversationId, CancellationToken cancellationToken = default)
+    public async Task<bool> CanAccessAsync(string companyId, Role role, string? branchId, string conversationId, CancellationToken cancellationToken = default, string? userId = null)
     {
         var conversation = await db.Conversations.IgnoreQueryFilters()
             .Where(c => c.Id == conversationId && c.CompanyId == companyId)
-            .Select(c => new { c.ContactId })
+            .Select(c => new { c.ContactId, c.AssignedUserId })
             .FirstOrDefaultAsync(cancellationToken);
         if (conversation is null)
+        {
+            return false;
+        }
+
+        // Agents: only their own chats and the unassigned queue (RoleScopes).
+        if (role.IsAgent() && conversation.AssignedUserId is not null && conversation.AssignedUserId != userId)
         {
             return false;
         }

@@ -33,4 +33,6 @@ public interface IRealtimeNotifier
 // ReactionChanged, MessagePinned, ConversationUpdated, UnreadCountsChanged, ContactProfileUpdated, ...).
 // Audience mirrors the visibility rules: CompanyLevel (unlinked chat) = Owner+Admin only; else BranchId null =
 // everyone in the company, non-null = Owners + that branch.
-public record ChatEvent(string CompanyId, string ConversationId, string? BranchId, bool CompanyLevel, string Name, object Payload);
+// Agents (Sales/Support/Employee) are not in those groups: they get an event only for a chat assigned to them
+// (AssignedUserId) or for an unassigned chat (the "agents" groups) - see RoleScopes.
+public record ChatEvent(string CompanyId, string ConversationId, string? BranchId, bool CompanyLevel, string Name, object Payload, string? AssignedUserId = null);
