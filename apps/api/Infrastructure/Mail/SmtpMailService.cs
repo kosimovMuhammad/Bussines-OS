@@ -1,4 +1,5 @@
 using BusinessOS.Application.Abstraction;
+using System.Net;
 using MailKit.Net.Smtp;
 using MailKit.Security;
 using Microsoft.Extensions.Configuration;
@@ -18,17 +19,26 @@ public class SmtpMailService(IConfiguration configuration, ILogger<SmtpMailServi
             return;
         }
 
+        // The button opens the invite page with the email already filled in; the person types the code there.
+        // The code is NOT in the link, so a forwarded/previewed link alone does not sign anyone in.
+        var frontendUrl = (configuration["FRONTEND_URL"] ?? "http://localhost:5173").TrimEnd('/');
+        var link = $"{frontendUrl}/accept-invite?email={Uri.EscapeDataString(to)}";
+        var safeName = WebUtility.HtmlEncode(name);
+        var safeCompany = WebUtility.HtmlEncode(companyName);
+        var safeLink = WebUtility.HtmlEncode(link);
+
         var message = new MimeMessage();
         message.From.Add(new MailboxAddress(settings.Value.FromName, settings.Value.FromEmail));
         message.To.Add(MailboxAddress.Parse(to));
         message.Subject = $"You've been invited to {companyName} on BusinessOS";
         message.Body = new TextPart("html")
         {
-            Text = $"<p>Hi {name},</p>" +
-                   $"<p>You've been invited to join <strong>{companyName}</strong> on BusinessOS.</p>" +
-                   $"<p>Your invite code is:</p>" +
-                   $"<p style=\"font-size:24px;font-weight:bold;\">{code}</p>" +
-                   $"<p>This code expires in 15 minutes.</p>",
+            Text = $"<p>Hi {safeName},</p>" +
+                   $"<p>You've been invited to join <strong>{safeCompany}</strong> on BusinessOS.</p>" +
+                   $"<p><a href=\"{safeLink}\" style=\"display:inline-block;padding:10px 18px;border-radius:8px;background:#5b5bd6;color:#ffffff;text-decoration:none;font-weight:600;\">Join {safeCompany}</a></p>" +
+                   $"<p>Then enter this code together with your email:</p>" +
+                   $"<p style=\"font-size:24px;font-weight:bold;letter-spacing:4px;\">{code}</p>" +
+                   $"<p>The code is valid for 7 days. If the button does not work, open {safeLink}</p>",
         };
 
         await SendAsync(settings.Value, message, cancellationToken);

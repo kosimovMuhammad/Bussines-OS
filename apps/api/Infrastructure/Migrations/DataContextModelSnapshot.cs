@@ -4112,9 +4112,17 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("id");
 
+                    b.Property<string>("Address")
+                        .HasColumnType("text")
+                        .HasColumnName("address");
+
                     b.Property<string>("AvatarUrl")
                         .HasColumnType("text")
                         .HasColumnName("avatarUrl");
+
+                    b.Property<DateOnly?>("BirthDate")
+                        .HasColumnType("date")
+                        .HasColumnName("birthDate");
 
                     b.Property<string>("BranchId")
                         .HasColumnType("text")
@@ -4149,6 +4157,10 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.Property<string>("EmailVerificationCodeHash")
                         .HasColumnType("text")
                         .HasColumnName("emailVerificationCodeHash");
+
+                    b.Property<int>("InviteCodeFailedAttempts")
+                        .HasColumnType("integer")
+                        .HasColumnName("inviteCodeFailedAttempts");
 
                     b.Property<bool>("IsPlatformAdmin")
                         .HasColumnType("boolean")
@@ -4190,6 +4202,14 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.Property<string>("PendingEmailCodeHash")
                         .HasColumnType("text")
                         .HasColumnName("pendingEmailCodeHash");
+
+                    b.Property<string>("Phone")
+                        .HasColumnType("text")
+                        .HasColumnName("phone");
+
+                    b.Property<DateTime?>("ProfileCompletedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("profileCompletedAt");
 
                     b.Property<string>("RbacRoleId")
                         .HasColumnType("text")

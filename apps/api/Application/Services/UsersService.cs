@@ -21,9 +21,9 @@ public class UsersService(
     INotificationService notifications,
     ILimitEnforcementService limitEnforcement) : IUsersService
 {
-    // Matches AuthService's registration verification code lifetime - a 6-digit code needs a
-    // short window since it's guessable, unlike the old 256-bit raw invite token.
-    private static readonly TimeSpan InviteTokenLifetime = TimeSpan.FromMinutes(15);
+    // Invites: see InviteCodes (7-day code, burned after 5 wrong tries). Email-change codes stay short.
+    private static readonly TimeSpan InviteTokenLifetime = InviteCodes.Lifetime;
+    private static readonly TimeSpan EmailChangeCodeLifetime = TimeSpan.FromMinutes(15);
 
     public async Task<UserDto> GetMeAsync(string userId, CancellationToken cancellationToken = default)
     {
@@ -64,6 +64,43 @@ public class UsersService(
             await notifications.NotifyAsync(user.CompanyId, owner.Id, NotificationType.InviteAccepted,
                 "Invite accepted", $"{user.Name} accepted their invite and joined", "User", user.Id, cancellationToken);
         }
+    }
+
+    // First sign-in after an invite: the person fills in who they are and picks a password for later logins.
+    // Email, role and branch come from the invite and are not changeable here. One-shot: a completed profile
+    // is edited through the normal profile settings afterwards.
+    public async Task<UserDto> CompleteProfileAsync(string userId, CompleteProfileRequest request, CancellationToken cancellationToken = default)
+    {
+        var user = await FindByIdAsync(userId, cancellationToken);
+        if (user.ProfileCompletedAt is not null)
+        {
+            throw new ConflictException("Profile is already completed");
+        }
+
+        user.Name = request.Name.Trim();
+        user.Phone = request.Phone.Trim();
+        user.BirthDate = request.BirthDate;
+        user.Address = request.Address.Trim();
+        if (user.PasswordHash is null)
+        {
+            user.PasswordHash = await passwordHasher.HashAsync(request.Password);
+        }
+
+        user.ProfileCompletedAt = DateTime.UtcNow;
+        user.UpdatedAt = DateTime.UtcNow;
+        auditLog.Log(user.CompanyId, userId, "user.profile_completed", "User", userId);
+        await db.SaveChangesAsync(cancellationToken);
+
+        var owners = await db.Users
+            .Where(u => u.CompanyId == user.CompanyId && u.Role == Role.Owner && u.Id != userId)
+            .ToListAsync(cancellationToken);
+        foreach (var owner in owners)
+        {
+            await notifications.NotifyAsync(user.CompanyId, owner.Id, NotificationType.InviteAccepted,
+                "Invite accepted", $"{user.Name} accepted their invite and joined", "User", user.Id, cancellationToken);
+        }
+
+        return AuthDtoMap(user);
     }
 
     public async Task ChangePasswordAsync(string userId, ChangePasswordRequest request, CancellationToken cancellationToken = default)
@@ -171,7 +208,7 @@ public class UsersService(
         var code = GenerateVerificationCode();
         user.PendingEmail = request.NewEmail;
         user.PendingEmailCodeHash = await passwordHasher.HashAsync(code);
-        user.PendingEmailCodeExpiresAt = DateTime.UtcNow.Add(InviteTokenLifetime);
+        user.PendingEmailCodeExpiresAt = DateTime.UtcNow.Add(EmailChangeCodeLifetime);
         await db.SaveChangesAsync(cancellationToken);
 
         var newEmail = request.NewEmail;
@@ -255,22 +292,31 @@ public class UsersService(
         var company = await db.Companies.SingleOrDefaultAsync(c => c.Id == companyId, cancellationToken)
             ?? throw new NotFoundException("Company not found");
 
+        // The branch the new colleague will work in (contacts/chats of other branches stay hidden from them).
+        if (request.BranchId is not null
+            && !await db.Branches.AnyAsync(b => b.Id == request.BranchId && b.CompanyId == companyId, cancellationToken))
+        {
+            throw new NotFoundException("Branch not found");
+        }
+
         var code = GenerateVerificationCode();
         var role = request.Role ?? Role.Employee;
         var user = new User
         {
             CompanyId = companyId,
-            Name = request.Name,
+            // Placeholder until they type their own name on the profile form.
+            Name = string.IsNullOrWhiteSpace(request.Name) ? request.Email.Split('@')[0] : request.Name.Trim(),
             Email = request.Email,
             Role = role,
             RbacRoleId = await ResolveRbacRoleIdAsync(companyId, request.RbacRoleId, role, cancellationToken),
+            BranchId = request.BranchId,
             Status = UserStatus.Invited,
             EmailVerificationCodeHash = await passwordHasher.HashAsync(code),
             EmailVerificationCodeExpiresAt = DateTime.UtcNow.Add(InviteTokenLifetime),
         };
 
         db.Users.Add(user);
-        auditLog.Log(companyId, actorUserId, "user.invited", "User", user.Id, new { email = user.Email, role = user.Role.ToString() });
+        auditLog.Log(companyId, actorUserId, "user.invited", "User", user.Id, new { email = user.Email, role = user.Role.ToString(), branchId = user.BranchId });
         await db.SaveChangesAsync(cancellationToken);
 
         await EnqueueInviteEmailAsync(user, company.Name, code);
@@ -292,6 +338,7 @@ public class UsersService(
         var code = GenerateVerificationCode();
         user.EmailVerificationCodeHash = await passwordHasher.HashAsync(code);
         user.EmailVerificationCodeExpiresAt = DateTime.UtcNow.Add(InviteTokenLifetime);
+        user.InviteCodeFailedAttempts = 0;
         await db.SaveChangesAsync(cancellationToken);
 
         await EnqueueInviteEmailAsync(user, company.Name, code);
@@ -553,17 +600,5 @@ public class UsersService(
 
     private static string GenerateVerificationCode() => RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
 
-    private static UserDto AuthDtoMap(User user) => new(
-        user.Id,
-        user.CompanyId,
-        user.Name,
-        user.Email,
-        user.Role.ToString(),
-        user.AvatarUrl,
-        user.CoverUrl,
-        user.Status.ToString(),
-        user.LastLoginAt,
-        user.CreatedAt,
-        user.PasswordHash is not null,
-        user.IsPlatformAdmin);
+    private static UserDto AuthDtoMap(User user) => UserDto.From(user);
 }

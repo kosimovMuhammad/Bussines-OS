@@ -92,6 +92,7 @@ public sealed class E2eUserSeeder(IAppDbContext db, IPasswordHasher hasher, IHos
         user.PasswordHash = await hasher.HashAsync(password);
         user.EmailVerificationCodeHash = null;
         user.EmailVerificationCodeExpiresAt = null;
+        user.ProfileCompletedAt ??= DateTime.UtcNow; // e2e users skip the invite profile form
         user.UpdatedAt = DateTime.UtcNow;
     }
 }

@@ -10,6 +10,8 @@ public interface IUsersService
     Task<UserDto> GetMeAsync(string userId, CancellationToken cancellationToken = default);
     Task<UserDto> UpdateMeAsync(string userId, UpdateUserRequest request, CancellationToken cancellationToken = default);
     Task SetPasswordAsync(string userId, SetPasswordRequest request, CancellationToken cancellationToken = default);
+
+    Task<UserDto> CompleteProfileAsync(string userId, CompleteProfileRequest request, CancellationToken cancellationToken = default);
     Task ChangePasswordAsync(string userId, ChangePasswordRequest request, CancellationToken cancellationToken = default);
     Task<PresignUploadResponse> PresignProfileMediaAsync(string userId, PresignProfileMediaRequest request, CancellationToken cancellationToken = default);
     Task<UserDto> ConfirmProfileMediaAsync(string userId, ConfirmProfileMediaRequest request, CancellationToken cancellationToken = default);

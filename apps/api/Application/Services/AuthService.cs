@@ -50,6 +50,8 @@ public class AuthService(
             Status = UserStatus.PendingVerification,
             OnboardingRole = string.IsNullOrEmpty(request.Role) ? null : request.Role,
             Phone = string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim(),
+            // The owner signs up with their own details; only invited users get the "complete your profile" step.
+            ProfileCompletedAt = DateTime.UtcNow,
         };
 
         db.Companies.Add(company);
@@ -198,12 +200,23 @@ public class AuthService(
 
         if (!await passwordHasher.VerifyAsync(user.EmailVerificationCodeHash, request.Code))
         {
+            // A 6-digit code is guessable: burn it after a few wrong tries (a new one can be requested).
+            user.InviteCodeFailedAttempts++;
+            if (user.InviteCodeFailedAttempts >= InviteCodes.MaxAttempts)
+            {
+                user.EmailVerificationCodeHash = null;
+                user.EmailVerificationCodeExpiresAt = null;
+                auditLog.Log(user.CompanyId, user.Id, "security.invite_code_locked", "User", user.Id, ipAddress: ipAddress, userAgent: userAgent);
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
             throw new UnauthorizedAppException("Invalid or expired code");
         }
 
         user.Status = UserStatus.Active;
         user.EmailVerificationCodeHash = null;
         user.EmailVerificationCodeExpiresAt = null;
+        user.InviteCodeFailedAttempts = 0;
         user.LastLoginAt = DateTime.UtcNow;
 
         auditLog.Log(user.CompanyId, user.Id, "security.invite_login", "User", user.Id, ipAddress: ipAddress, userAgent: userAgent);
@@ -224,7 +237,8 @@ public class AuthService(
 
         var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
         user.EmailVerificationCodeHash = await passwordHasher.HashAsync(code);
-        user.EmailVerificationCodeExpiresAt = DateTime.UtcNow.Add(VerificationCodeLifetime);
+        user.EmailVerificationCodeExpiresAt = DateTime.UtcNow.Add(InviteCodes.Lifetime);
+        user.InviteCodeFailedAttempts = 0;
         await db.SaveChangesAsync(cancellationToken);
 
         var email = user.Email;
@@ -379,17 +393,5 @@ public class AuthService(
         return new AuthTokens(accessToken, refreshToken, ToDto(user));
     }
 
-    internal static UserDto ToDto(User user) => new(
-        user.Id,
-        user.CompanyId,
-        user.Name,
-        user.Email,
-        user.Role.ToString(),
-        user.AvatarUrl,
-        user.CoverUrl,
-        user.Status.ToString(),
-        user.LastLoginAt,
-        user.CreatedAt,
-        user.PasswordHash is not null,
-        user.IsPlatformAdmin);
+    internal static UserDto ToDto(User user) => UserDto.From(user);
 }

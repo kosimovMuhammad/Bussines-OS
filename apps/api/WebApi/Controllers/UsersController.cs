@@ -37,7 +37,8 @@ public class UsersController(
     IValidator<ConfirmEmailChangeRequest> confirmEmailChangeValidator,
     IValidator<UpdateAssignmentRequest> updateAssignmentValidator,
     IValidator<UpdateUserPermissionsRequest> updateUserPermissionsValidator,
-    IValidator<BulkInviteUsersRequest> bulkInviteValidator) : ControllerBase
+    IValidator<BulkInviteUsersRequest> bulkInviteValidator,
+    IValidator<CompleteProfileRequest> completeProfileValidator) : ControllerBase
 {
     [HttpGet("me")]
     [RequireModule(ModuleName.Profile)]
@@ -61,6 +62,18 @@ public class UsersController(
     // RequireAction(Read) override: setting/changing your own password must be available to
     // every authenticated role, not just the roles the default RBAC seeding grants Create to
     // on the Profile module. Same pattern as AuthController's logout-all.
+    // First sign-in after an invite: name, phone, birth date, address and a password. Self-service for every
+    // role (RequireAction(Read) override, same reason as set-password). 409 once the profile is completed.
+    [HttpPost("me/complete-profile")]
+    [RequireModule(ModuleName.Profile)]
+    [RequireAction(PermissionAction.Read)]
+    [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> CompleteProfile(CompleteProfileRequest request, CancellationToken ct)
+    {
+        await completeProfileValidator.ValidateAndThrowAppAsync(request, ct);
+        return Ok(await usersService.CompleteProfileAsync(currentUser.UserId!, request, ct));
+    }
+
     [HttpPost("me/set-password")]
     [RequireModule(ModuleName.Profile)]
     [RequireAction(PermissionAction.Read)]

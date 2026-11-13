@@ -39,6 +39,18 @@ public class User : ITenantScoped
     // onboarding personalization, unrelated to Role/RbacRole which govern permissions.
     public string? OnboardingRole { get; set; }
 
+    // Filled by the user on first sign-in after an invite (POST /users/me/complete-profile). Email, role and
+    // branch were already set by whoever invited them.
+    public string? Phone { get; set; }
+    public DateOnly? BirthDate { get; set; }
+    public string? Address { get; set; }
+
+    // Null = an invited user who has not filled in their profile yet; the app sends them to that form first.
+    public DateTime? ProfileCompletedAt { get; set; }
+
+    // Wrong invite-code attempts since the code was issued; the code is burned after MaxInviteCodeAttempts.
+    public int InviteCodeFailedAttempts { get; set; }
+
     // Doubles as the invite code hash when Status == Invited - registration verification
     // and invite acceptance never overlap for the same user, so one pair of fields covers both.
     public string? EmailVerificationCodeHash { get; set; }
