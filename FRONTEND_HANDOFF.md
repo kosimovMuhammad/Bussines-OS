@@ -505,3 +505,37 @@ Migration `AddRowVersionConcurrency` adds `rowVersion uuid` to `deals`, `contact
 - **`GET /conversations?contactId=<id>`** returns only the conversations of that contact, across every channel. It combines with the other filters and with cursor paging (the cursor stays within the contact).
 - **Login rate limit is per client IP** (5 per minute per IP, `RATE_LIMIT_AUTH_PER_MINUTE`), no longer one counter shared by everybody; the `429` shape is unchanged.
 - **`rowVersion` on the remaining update paths.** `PATCH /deals/{id}/stage` accepts `rowVersion` (same `409 record_modified` rule). `POST /deals/bulk-update` and `POST /contacts/bulk-update` accept an optional **`rowVersions`** map `{ "<id>": "<rowVersion the client last saw>" }` next to `ids` and `patch`. A record whose version is stale is NOT written and comes back in the result as `{ id, success: false, error: "record_modified" }`; the other ids are still updated (the request itself stays `200`, so `failureCount` tells the UI how many to reload). Ids missing from the map are updated without a check, as before.
+
+## 19. Role defaults and "agents see only their own chats" (2026-11-10)
+
+**New default permissions for the system roles** (`SystemRoles`; migration `RoleDefaultsV2` resets Manager / Member / ReadOnly of every existing company to these; custom roles and per-user overrides are untouched). Read the effective set from `GET /users/{id}/permissions` (`permissionKeys`, e.g. `contacts.update`) and show a control only when its key is there.
+
+| Role | Can |
+|---|---|
+| Owner, Admin | everything |
+| Manager | contacts, deals (incl. pipelines), tasks, calendar, files, communications + every channel, invoices, templates: read/create/update/delete; AI; reads reports, products, contracts, expenses. **No** billing, API keys, roles (`rbac`), webhooks, audit |
+| Member (= Sales, Support, Employee) | contacts, deals, tasks, calendar, files, communications + channels: read/create/update (**never delete**); AI; invoices and products read-only. No admin areas |
+| ReadOnly | read only (plus own profile / notification settings) |
+
+Every role also has the self-service keys: `profile.read/update`, `notifications.read/update`, `sessions.read`, `users.read`, `company.read`, `settings.read`, `organization.read`, `dashboard.read`, `analytics.read`, `categories.read`, `templates.read`.
+
+**Agents (Sales, Support, Employee) see only the chats assigned to them plus the unassigned queue.** A conversation assigned to a colleague answers exactly like one that does not exist (`404`), in every list, search, the messages table (`/communications`) and the hub (`JoinConversation` = `false`). Owner / Admin / Manager / ReadOnly keep the branch rules as before.
+- SignalR: agents are no longer in the company "all"/"branch" groups. They receive chat events (`MessageCreated`, `ConversationUpdated`, ...) only for a chat assigned to them or an unassigned one, and no legacy `newCommunication`. `PresenceChanged` still reaches everyone.
+- Reassigning a chat sends `ConversationUpdated` to the previous assignee too, so their list can drop it. An agent who hands a chat to a colleague still gets `200` with the final state from `PATCH /conversations/{id}`.
+- In-app "new message" notifications follow the same rule.
+
+## 20. Invite -> code -> complete profile (2026-11-10)
+
+- **`POST /users/invite`** body: `{ email, role?, branchId?, rbacRoleId?, name? }`. `name` is optional now (the invited person types it later; until then the email's local part is stored). `branchId` must be a branch of the company (`404 Branch not found` otherwise). `role: "Owner"` is refused (`400`).
+- The invite email has a **button to `{FRONTEND_URL}/accept-invite?email=<email>`** and the **6-digit code**. The code is not in the link. It is valid **7 days** and burned after **5 wrong tries** (then `POST /auth/resend-invite-code` or the inviter's "resend" issues a new one; both reset the counter).
+- `POST /auth/login-code` is unchanged; the returned `user` now has **`profileCompleted: false`** for an invited person.
+- `UserDto` (login responses, `GET /users/me`, user lists) gained: `profileCompleted` (bool), `branchId`, `phone`, `birthDate` (`yyyy-MM-dd`), `address`.
+- **`POST /users/me/complete-profile`** `{ name, phone, birthDate, address, password }` -> `200 UserDto` with `profileCompleted: true`. Every role may call it (self-service). Validation (`400`): name required (<= 200), phone 9-15 digits (`+`, spaces, `-`, `()` allowed), age 14-100 from `birthDate`, address required (<= 500), password >= 8. Email, role and branch cannot be changed here. A second call is `409 Profile is already completed`. Owners are notified ("Invite accepted").
+- Migration `AddUserProfileOnboarding` adds `phone`, `birthDate`, `address`, `profileCompletedAt`, `inviteCodeFailedAttempts` to `users`; every existing user except those still `Invited` is marked as completed. Self-registered owners are completed at sign-up.
+
+## 21. Deleting chats (2026-11-11)
+
+- **`DELETE /conversations/{id}`** -> `204`. Removes the chat and its whole message history from the CRM for every user (attachments, reactions, edits, reports and the chat's bell notifications go too; stored files are deleted). Nothing is sent to the provider: the customer keeps their copy. The contact stays. The Telegram/Instagram chat link is kept, so the customer's next message opens a fresh chat. Needs `communications.delete` (Owner, Admin, Manager by default; never agents). `404` when the chat is missing or not visible to the caller (agents: a colleague's chat).
+- **`POST /conversations/bulk-delete`** `{ ids: string[] }` (1-100) -> `200 { deleted, failed: string[] }`; `failed` lists ids that were missing or not visible.
+- SignalR **`ConversationDeleted`** `{ conversationId }` goes to the same audience that could see the chat; remove it from lists and close it if open.
+- Audit log: `conversation.deleted` with channel, contact id and message count.
