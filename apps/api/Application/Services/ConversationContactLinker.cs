@@ -4,6 +4,7 @@ using BusinessOS.Application.ViewModels.Communications;
 using BusinessOS.Application.ViewModels.Contacts;
 using BusinessOS.Application.ViewModels.Instagram;
 using BusinessOS.Application.ViewModels.Telegram;
+using BusinessOS.Domain.Entities;
 using BusinessOS.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
@@ -25,8 +26,38 @@ public class ConversationContactLinker(
     IFileStorageService storage,
     IChatEventPublisher? events = null,
     ITelegramService? telegram = null,
-    IInstagramService? instagram = null) : IConversationContactLinker
+    IInstagramService? instagram = null,
+    IConversationMergeService? merger = null) : IConversationContactLinker
 {
+    // After a chat is linked to a contact, that contact's placeholder threads ('legacy:{contactId}') on the same channel
+    // and account are folded into it - otherwise the same person shows up as two chats in the inbox.
+    private async Task MergeContactPlaceholdersAsync(string companyId, string userId, Conversation linked, string contactId, CancellationToken cancellationToken)
+    {
+        if (merger is null || linked.ExternalThreadId.StartsWith("legacy:", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var placeholders = await db.Conversations.IgnoreQueryFilters()
+            .Where(c => c.CompanyId == companyId && c.Id != linked.Id && c.ContactId == contactId
+                        && c.Channel == linked.Channel && c.ChannelAccountId == linked.ChannelAccountId
+                        && !c.IsArchived && c.ExternalThreadId.StartsWith("legacy:"))
+            .Select(c => c.Id)
+            .ToListAsync(cancellationToken);
+
+        foreach (var placeholderId in placeholders)
+        {
+            try
+            {
+                await merger.MergeDuplicateAsync(companyId, userId, placeholderId, linked.Id, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Linking already succeeded; a placeholder that cannot be merged safely stays as it was.
+            }
+        }
+    }
+
     public async Task<ConversationDto> LinkAsync(string companyId, string userId, string conversationId, string contactId, CancellationToken cancellationToken = default)
     {
         var conversation = await db.Conversations.SingleOrDefaultAsync(c => c.Id == conversationId && c.CompanyId == companyId, cancellationToken)
@@ -71,6 +102,8 @@ public class ConversationContactLinker(
 
             await PublishAsync(companyId, conversation.Id, cancellationToken);
         }
+
+        await MergeContactPlaceholdersAsync(companyId, userId, conversation, contact.Id, cancellationToken);
 
         return await conversations.GetAsync(companyId, userId, conversationId, cancellationToken);
     }

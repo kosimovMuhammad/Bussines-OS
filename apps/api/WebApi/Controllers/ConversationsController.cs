@@ -24,8 +24,29 @@ public class ConversationsController(
     IValidator<CreateConversationContactRequest> createContactValidator,
     ICurrentUserContext currentUser,
     IValidator<UpdateConversationRequest> updateValidator,
-    IValidator<SendMessageRequest> sendValidator) : ControllerBase
+    IValidator<SendMessageRequest> sendValidator,
+    IValidator<BulkDeleteConversationsRequest> bulkDeleteValidator) : ControllerBase
 {
+    // Deletes the chat and all its messages from the CRM for everyone (communications.delete; agents never
+    // have it by default). The customer's app keeps its copy. 404 when the chat is not visible to the caller.
+    [HttpDelete("{id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Delete(string id, CancellationToken ct)
+    {
+        await conversations.DeleteAsync(currentUser.CompanyId!, currentUser.UserId!, id, ct);
+        return NoContent();
+    }
+
+    // Same as DELETE /conversations/{id} for up to 100 chats; ids that are missing or not visible come back in "failed".
+    [HttpPost("bulk-delete")]
+    [RequireAction(PermissionAction.Delete)]
+    [ProducesResponseType<BulkDeleteConversationsResult>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> BulkDelete(BulkDeleteConversationsRequest request, CancellationToken ct)
+    {
+        await bulkDeleteValidator.ValidateAndThrowAppAsync(request, ct);
+        return Ok(await conversations.BulkDeleteAsync(currentUser.CompanyId!, currentUser.UserId!, request.Ids, ct));
+    }
+
     [HttpGet]
     [ProducesResponseType<ConversationPageDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] QueryConversationsRequest query, CancellationToken ct) =>

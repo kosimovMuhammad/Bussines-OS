@@ -21,7 +21,8 @@ public class ConversationsService(
     IUniqueViolationDetector uniqueViolations,
     IRealtimeNotifier? notifier = null,
     IChatEventPublisher? events = null,
-    INotificationService? notifications = null) : IConversationsService
+    INotificationService? notifications = null,
+    IAuditLogService? auditLog = null) : IConversationsService
 {
     private const int DefaultLimit = 30;
     private const int MaxLimit = 100;
@@ -329,6 +330,7 @@ public class ConversationsService(
     public async Task<ConversationDto> UpdateAsync(string companyId, string userId, string conversationId, UpdateConversationRequest request, Role role = Role.ReadOnly, CancellationToken cancellationToken = default)
     {
         var conversation = await RequireVisibleAsync(companyId, conversationId, cancellationToken);
+        var previousAssignee = conversation.AssignedUserId;
 
         if (request.IsBlocked is { } blocked)
         {
@@ -368,7 +370,18 @@ public class ConversationsService(
         {
             var contact = conversation.ContactId is null ? null : await db.Contacts.FirstOrDefaultAsync(c => c.Id == conversation.ContactId && c.CompanyId == companyId, cancellationToken);
             var last = conversation.LastMessageId is null ? null : await db.Communications.FirstOrDefaultAsync(m => m.Id == conversation.LastMessageId && m.CompanyId == companyId, cancellationToken);
-            await events.ConversationAsync("ConversationUpdated", companyId, conversation.Id, ToUpdateDto(conversation, contact, last, storage), cancellationToken);
+            await events.ConversationAsync("ConversationUpdated", companyId, conversation.Id, ToUpdateDto(conversation, contact, last, storage), cancellationToken,
+                previousAssigneeId: previousAssignee != conversation.AssignedUserId ? previousAssignee : null);
+        }
+
+        // An agent who just handed the chat to a colleague can no longer see it (RoleScopes); answer with the
+        // final state once instead of a confusing 404 for an update that succeeded.
+        if (role.IsAgent() && conversation.AssignedUserId is not null && conversation.AssignedUserId != userId)
+        {
+            var handedOver = await db.Conversations.IgnoreQueryFilters()
+                .Include(c => c.Contact).Include(c => c.AssignedUser)
+                .SingleAsync(c => c.Id == conversationId && c.CompanyId == companyId, cancellationToken);
+            return (await BuildDtosAsync(companyId, userId, [handedOver], cancellationToken))[0];
         }
 
         return await GetAsync(companyId, userId, conversationId, cancellationToken);
@@ -445,6 +458,96 @@ public class ConversationsService(
     }
 
     // ------------------------------------------------------------------ queries
+
+    // Deletes a chat and its whole message history from the CRM, for every user (the customer's own app
+    // keeps its copy - nothing is sent to the provider). Deliberate and explicit: the database refuses to
+    // drop messages as a side effect (conversation -> communications FK is Restrict), so the messages are
+    // removed first, on purpose. Attachments, reactions, edits and reports go with their messages (cascade);
+    // the Telegram/Instagram chat link is kept (its conversation id is cleared), so the customer's next
+    // message simply opens a fresh chat. Only visible chats can be deleted (same rules as reading them).
+    public async Task DeleteAsync(string companyId, string userId, string conversationId, CancellationToken cancellationToken = default)
+    {
+        var conversation = await RequireVisibleAsync(companyId, conversationId, cancellationToken);
+        var contact = conversation.ContactId is null
+            ? null
+            : await db.Contacts.IgnoreQueryFilters().AsNoTracking()
+                .FirstOrDefaultAsync(c => c.Id == conversation.ContactId && c.CompanyId == companyId, cancellationToken);
+
+        // Files live in our storage; collect their keys before the rows are gone.
+        var fileKeys = await db.MessageAttachments.IgnoreQueryFilters()
+            .Where(a => a.Communication.ConversationId == conversation.Id && a.Communication.CompanyId == companyId)
+            .Select(a => a.StorageKey)
+            .Where(k => k != "")
+            .ToListAsync(cancellationToken);
+        if (!string.IsNullOrEmpty(conversation.AvatarStorageKey))
+        {
+            fileKeys.Add(conversation.AvatarStorageKey);
+        }
+
+        int messageCount;
+        await using (var transaction = await db.Database.BeginTransactionAsync(cancellationToken))
+        {
+            messageCount = await db.Communications.IgnoreQueryFilters()
+                .Where(m => m.ConversationId == conversation.Id && m.CompanyId == companyId)
+                .ExecuteDeleteAsync(cancellationToken);
+
+            // The bell's "new message in <chat>" entries would otherwise open a chat that no longer exists.
+            await db.Notifications.IgnoreQueryFilters()
+                .Where(n => n.CompanyId == companyId && n.RelatedEntityType == "conversation" && n.RelatedEntityId == conversation.Id)
+                .ExecuteDeleteAsync(cancellationToken);
+
+            await db.Conversations.IgnoreQueryFilters()
+                .Where(c => c.Id == conversation.Id && c.CompanyId == companyId)
+                .ExecuteDeleteAsync(cancellationToken);
+
+            await transaction.CommitAsync(cancellationToken);
+        }
+
+        db.ChangeTracker.Clear();
+        if (auditLog is not null)
+        {
+            auditLog.Log(companyId, userId, "conversation.deleted", "Conversation", conversation.Id,
+                new { channel = conversation.Channel.ToString(), contactId = conversation.ContactId, messages = messageCount });
+            await db.SaveChangesAsync(cancellationToken);
+        }
+
+        if (events is not null)
+        {
+            await events.ConversationDeletedAsync(conversation, contact, cancellationToken);
+        }
+
+        foreach (var key in fileKeys.Distinct())
+        {
+            try
+            {
+                await storage.DeleteAsync(key, cancellationToken);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // An orphaned file is harmless; the chat is already gone.
+            }
+        }
+    }
+
+    public async Task<BulkDeleteConversationsResult> BulkDeleteAsync(string companyId, string userId, IReadOnlyList<string> conversationIds, CancellationToken cancellationToken = default)
+    {
+        var deleted = 0;
+        var failed = new List<string>();
+        foreach (var id in conversationIds.Distinct())
+        {
+            try
+            {
+                await DeleteAsync(companyId, userId, id, cancellationToken);
+                deleted++;
+            }
+            catch (NotFoundException)
+            {
+                failed.Add(id); // not there, or not visible to this user
+            }
+        }
+
+        return new BulkDeleteConversationsResult(deleted, failed);
+    }
 
     private async Task<Conversation> RequireVisibleAsync(string companyId, string conversationId, CancellationToken cancellationToken) =>
         await db.Conversations.SingleOrDefaultAsync(c => c.Id == conversationId && c.CompanyId == companyId, cancellationToken)

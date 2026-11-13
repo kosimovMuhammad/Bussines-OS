@@ -20,10 +20,15 @@ public interface IChatEventPublisher
     Task ReactionsAsync(string companyId, string messageId, CancellationToken cancellationToken = default);
 
     // name: ConversationUpdated | ContactProfileUpdated | UnreadCountsChanged ...
-    Task ConversationAsync(string name, string companyId, string conversationId, object payload, CancellationToken cancellationToken = default);
+    // previousAssigneeId: the user the chat was just taken from - told too, so their list drops it.
+    Task ConversationAsync(string name, string companyId, string conversationId, object payload, CancellationToken cancellationToken = default, string? previousAssigneeId = null);
 
     // The other party's name / avatar / badge changed (profile refresh): event ContactProfileUpdated.
     Task ProfileUpdatedAsync(string companyId, string conversationId, CancellationToken cancellationToken = default);
+
+    // The conversation was deleted (already gone from the database, so the caller passes what it loaded):
+    // event ConversationDeleted { conversationId }, to the same audience that could see it.
+    Task ConversationDeletedAsync(Conversation conversation, Contact? contact, CancellationToken cancellationToken = default) => Task.CompletedTask;
 }
 
 public class ChatEventPublisher(IAppDbContext db, IFileStorageService storage, IRealtimeNotifier notifier, ILogger<ChatEventPublisher> logger) : IChatEventPublisher
@@ -105,7 +110,7 @@ public class ChatEventPublisher(IAppDbContext db, IFileStorageService storage, I
         }
     }
 
-    public async Task ConversationAsync(string name, string companyId, string conversationId, object payload, CancellationToken cancellationToken = default)
+    public async Task ConversationAsync(string name, string companyId, string conversationId, object payload, CancellationToken cancellationToken = default, string? previousAssigneeId = null)
     {
         try
         {
@@ -113,6 +118,10 @@ public class ChatEventPublisher(IAppDbContext db, IFileStorageService storage, I
             if (conversation is not null)
             {
                 await PublishAsync(conversation, contact, name, payload, cancellationToken);
+                if (previousAssigneeId is not null)
+                {
+                    await notifier.PublishToUserAsync(companyId, previousAssigneeId, name, payload, cancellationToken);
+                }
             }
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -140,6 +149,18 @@ public class ChatEventPublisher(IAppDbContext db, IFileStorageService storage, I
         }
     }
 
+    public async Task ConversationDeletedAsync(Conversation conversation, Contact? contact, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            await PublishAsync(conversation, contact, "ConversationDeleted", new { conversationId = conversation.Id }, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "Publishing ConversationDeleted for conversation {ConversationId} failed", conversation.Id);
+        }
+    }
+
     private async Task<(Conversation? Conversation, Contact? Contact)> LoadAsync(string companyId, string conversationId, CancellationToken cancellationToken)
     {
         var conversation = await db.Conversations.IgnoreQueryFilters().AsNoTracking().FirstOrDefaultAsync(c => c.Id == conversationId && c.CompanyId == companyId, cancellationToken);
@@ -153,5 +174,5 @@ public class ChatEventPublisher(IAppDbContext db, IFileStorageService storage, I
     }
 
     private Task PublishAsync(Conversation conversation, Contact? contact, string name, object payload, CancellationToken cancellationToken) =>
-        notifier.PublishAsync(new ChatEvent(conversation.CompanyId, conversation.Id, contact?.BranchId, conversation.ContactId is null, name, payload), cancellationToken);
+        notifier.PublishAsync(new ChatEvent(conversation.CompanyId, conversation.Id, contact?.BranchId, conversation.ContactId is null, name, payload, conversation.AssignedUserId), cancellationToken);
 }

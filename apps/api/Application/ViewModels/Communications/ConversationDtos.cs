@@ -114,6 +114,22 @@ public record MessageSearchPageDto(IReadOnlyList<MessageSearchHitDto> Items, str
 // IsArchived: archive/unarchive. AssignedUserId: assign to a company user. ClearAssignee: true removes the assignee.
 public record UpdateConversationRequest(bool? IsArchived = null, string? AssignedUserId = null, bool ClearAssignee = false, bool? IsBlocked = null);
 
+// Deleting chats removes them and their messages from the CRM for every user; the customer's own app keeps them.
+public record BulkDeleteConversationsRequest(IReadOnlyList<string> Ids);
+
+public record BulkDeleteConversationsResult(int Deleted, IReadOnlyList<string> Failed);
+
+public class BulkDeleteConversationsRequestValidator : FluentValidation.AbstractValidator<BulkDeleteConversationsRequest>
+{
+    public const int MaxIds = 100;
+
+    public BulkDeleteConversationsRequestValidator()
+    {
+        RuleFor(x => x.Ids).NotNull().NotEmpty().Must(ids => ids.Count <= MaxIds).WithMessage($"At most {MaxIds} chats at a time");
+        RuleForEach(x => x.Ids).NotEmpty();
+    }
+}
+
 // MessageId: mark read up to this message; omitted = up to the newest message.
 public record MarkConversationReadRequest(string? MessageId = null);
 

@@ -10,6 +10,10 @@ namespace BusinessOS.Application.Services;
 public interface IConversationMergeService
 {
     Task<ConversationMergeResultDto> MergeAsync(string companyId, string userId, Role role, string sourceId, string targetId, CancellationToken cancellationToken = default);
+
+    // The system folding a placeholder thread ('legacy:{contactId}') into the real chat of the SAME contact on the
+    // same channel and account - no role check (no user asked for it), same transaction and rules as MergeAsync.
+    Task<ConversationMergeResultDto> MergeDuplicateAsync(string companyId, string userId, string sourceId, string targetId, CancellationToken cancellationToken = default);
 }
 
 // Folds a duplicate thread (same customer, same channel) into the surviving one. Everything that points at the
@@ -31,6 +35,14 @@ public class ConversationMergeService(
             throw new ForbiddenException("Only an Owner or Admin can merge conversations");
         }
 
+        return await MergeCoreAsync(companyId, userId, sourceId, targetId, cancellationToken);
+    }
+
+    public Task<ConversationMergeResultDto> MergeDuplicateAsync(string companyId, string userId, string sourceId, string targetId, CancellationToken cancellationToken = default) =>
+        MergeCoreAsync(companyId, userId, sourceId, targetId, cancellationToken);
+
+    private async Task<ConversationMergeResultDto> MergeCoreAsync(string companyId, string userId, string sourceId, string targetId, CancellationToken cancellationToken)
+    {
         if (string.Equals(sourceId, targetId, StringComparison.Ordinal))
         {
             throw new BadRequestException("A conversation cannot be merged into itself");
