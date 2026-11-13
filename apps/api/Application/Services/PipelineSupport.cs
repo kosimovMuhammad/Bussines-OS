@@ -8,7 +8,7 @@ namespace BusinessOS.Application.Services;
 
 // Shared by DealsService and PipelinesService: default-pipeline lookup, legacy DealStage mapping
 // and the single place a deal is put on a stage.
-internal static class PipelineSupport
+public static class PipelineSupport
 {
     public const int MaxLostReasonLength = 500;
 

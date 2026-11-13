@@ -145,6 +145,12 @@ if (BusinessOS.WebApi.Seeding.E2eSeedCommand.IsRequested(args))
     return await BusinessOS.WebApi.Seeding.E2eSeedCommand.RunAsync(app, args);
 }
 
+// Dev-only: fills a company with demo data (or removes it with --remove) and exits.
+if (BusinessOS.WebApi.Seeding.DemoSeedCommand.IsRequested(args))
+{
+    return await BusinessOS.WebApi.Seeding.DemoSeedCommand.RunAsync(app, args);
+}
+
 if (trustForwardedHeaders)
 {
     app.UseForwardedHeaders();
