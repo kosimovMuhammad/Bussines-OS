@@ -1,4 +1,5 @@
 using BusinessOS.Application.Abstraction;
+using BusinessOS.Application.Configurations.Exceptions;
 using BusinessOS.Application.Constants;
 using BusinessOS.Application.Services;
 using BusinessOS.Application.ViewModels;
@@ -18,20 +19,51 @@ namespace BusinessOS.WebApi.Controllers;
 public class EmailController(
     IEmailService emailService,
     ICurrentUserContext currentUser,
-    IValidator<SendEmailRequest> sendValidator) : ControllerBase
+    IValidator<SendEmailRequest> sendValidator,
+    IConfiguration configuration,
+    ILogger<EmailController> logger) : ControllerBase
 {
     [HttpGet("connect/gmail")]
     [ProducesResponseType<OAuthUrlDto>(StatusCodes.Status200OK)]
     public IActionResult ConnectGmail() =>
         Ok(new OAuthUrlDto(emailService.GetGmailAuthUrl(currentUser.UserId!, currentUser.CompanyId!)));
 
+    // Google sends the browser here after consent. The browser is sent straight back to
+    // Settings -> Integrations -> Email with ?mailbox=gmail&mailboxStatus=connected|error[&mailboxError=<code>]
+    // (never a raw JSON page). Parameters are optional: "Cancel" on the consent screen arrives as ?error=access_denied.
     [HttpGet("connect/gmail/callback")]
     [AllowAnonymous]
-    [ProducesResponseType<ConnectedDto>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> GmailCallback([FromQuery] string code, [FromQuery] string state, CancellationToken ct)
+    [ProducesResponseType(StatusCodes.Status302Found)]
+    public Task<IActionResult> GmailCallback([FromQuery] string? code, [FromQuery] string? state, [FromQuery] string? error, CancellationToken ct) =>
+        CallbackAsync("gmail", code, state, error, () => emailService.HandleGmailCallbackAsync(code!, state!, ct));
+
+    private async Task<IActionResult> CallbackAsync(string mailbox, string? code, string? state, string? error, Func<Task> handle)
     {
-        await emailService.HandleGmailCallbackAsync(code, state, ct);
-        return Ok(new ConnectedDto(true));
+        var frontendUrl = (configuration["FRONTEND_URL"] ?? "https://localhost:5173").TrimEnd('/');
+        string Back(string status, string? reason = null) =>
+            $"{frontendUrl}/settings/integrations?mailbox={mailbox}&mailboxStatus={status}" +
+            (reason is null ? "" : $"&mailboxError={Uri.EscapeDataString(reason)}");
+
+        if (!string.IsNullOrEmpty(error) || string.IsNullOrEmpty(code) || string.IsNullOrEmpty(state))
+        {
+            logger.LogInformation("{Mailbox} OAuth callback without a code: error={Error}", mailbox, error);
+            return Redirect(Back("error", error == "access_denied" ? "access_denied" : "provider_error"));
+        }
+
+        try
+        {
+            await handle();
+            return Redirect(Back("connected"));
+        }
+        catch (UnauthorizedAppException)
+        {
+            return Redirect(Back("error", "invalid_state")); // the link expired or was not ours
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            logger.LogWarning(ex, "{Mailbox} OAuth callback failed", mailbox);
+            return Redirect(Back("error", "provider_error"));
+        }
     }
 
     [HttpGet("connect/outlook")]
@@ -41,12 +73,9 @@ public class EmailController(
 
     [HttpGet("connect/outlook/callback")]
     [AllowAnonymous]
-    [ProducesResponseType<ConnectedDto>(StatusCodes.Status200OK)]
-    public async Task<IActionResult> OutlookCallback([FromQuery] string code, [FromQuery] string state, CancellationToken ct)
-    {
-        await emailService.HandleOutlookCallbackAsync(code, state, ct);
-        return Ok(new ConnectedDto(true));
-    }
+    [ProducesResponseType(StatusCodes.Status302Found)]
+    public Task<IActionResult> OutlookCallback([FromQuery] string? code, [FromQuery] string? state, [FromQuery] string? error, CancellationToken ct) =>
+        CallbackAsync("outlook", code, state, error, () => emailService.HandleOutlookCallbackAsync(code!, state!, ct));
 
     [HttpPost("send")]
     [ProducesResponseType<SuccessDto>(StatusCodes.Status200OK)]
