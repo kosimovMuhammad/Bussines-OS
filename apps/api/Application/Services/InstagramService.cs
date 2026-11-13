@@ -8,6 +8,7 @@ using BusinessOS.Application.ViewModels.Instagram;
 using BusinessOS.Domain.Entities;
 using BusinessOS.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace BusinessOS.Application.Services;
@@ -24,7 +25,8 @@ public class InstagramService(
     IUniqueViolationDetector uniqueViolations,
     IChatEventPublisher? events = null,
     IInboundMediaStore? media = null,
-    IRemoteImageDownloader? downloader = null) : IInstagramService
+    IRemoteImageDownloader? downloader = null,
+    IBackgroundTaskQueue? backgroundQueue = null) : IInstagramService
 {
     public async Task<IReadOnlyList<InstagramAccountDto>> ListAccountsAsync(string companyId, CancellationToken cancellationToken = default)
     {
@@ -322,6 +324,8 @@ public class InstagramService(
                 await events.MessageAsync("MessageCreated", communication.CompanyId, communication.Id, cancellationToken);
             }
         }
+
+        await QueueProfileFetchForNewThreadsAsync(created);
 
         if (events is not null)
         {
@@ -646,6 +650,31 @@ public class InstagramService(
         MessageAttachmentType.Audio => "audio/mp4",
         _ => "application/octet-stream",
     };
+
+    // The webhook carries no sender name, so a new thread starts as "Instagram <id>". Fetch the real profile
+    // right away in the background (not inline: a slow profile API must not hold up the next inbound message).
+    // ProfileRefreshService publishes ContactProfileUpdated once it lands; if this item is lost (restart) the
+    // periodic ProfileRefreshHostedService still picks the thread up.
+    private async Task QueueProfileFetchForNewThreadsAsync(IEnumerable<(Communication Communication, Contact Contact)> created)
+    {
+        if (backgroundQueue is null)
+        {
+            return;
+        }
+
+        var threads = created
+            .Select(c => c.Communication.Conversation)
+            .Where(c => c is { ProfileFetchedAt: null, ProfileNextAttemptAt: null })
+            .Select(c => (c!.CompanyId, c.Id))
+            .Distinct()
+            .ToList();
+
+        foreach (var (companyId, conversationId) in threads)
+        {
+            await backgroundQueue.QueueAsync((services, ct) => new ValueTask(
+                services.GetRequiredService<IProfileRefreshService>().RefreshConversationAsync(companyId, conversationId, ct)));
+        }
+    }
 
     private static Contact CreateAutoContact(string companyId, InstagramConversationLink link) => new()
     {

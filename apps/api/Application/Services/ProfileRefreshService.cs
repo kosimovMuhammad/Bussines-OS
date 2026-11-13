@@ -12,6 +12,11 @@ public interface IProfileRefreshService
     // Refreshes up to batchSize conversations whose profile was never fetched or is older than 7 days.
     // Returns how many were refreshed successfully.
     Task<int> RefreshDueAsync(int batchSize, CancellationToken cancellationToken = default);
+
+    // Fetches one conversation's profile now (used right after a brand-new inbound thread, so the real name
+    // shows up in seconds instead of on the next periodic tick). Skips threads already fetched or deferred;
+    // failures follow the same back-off rules, so the periodic job picks them up later.
+    Task<bool> RefreshConversationAsync(string companyId, string conversationId, CancellationToken cancellationToken = default);
 }
 
 // Fetches the other party's public profile (name, username, avatar, verified badge) from the provider and
@@ -77,6 +82,36 @@ public class ProfileRefreshService(
         }
 
         return refreshed;
+    }
+
+    public async Task<bool> RefreshConversationAsync(string companyId, string conversationId, CancellationToken cancellationToken = default)
+    {
+        var conversation = await db.Conversations.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(c => c.Id == conversationId && c.CompanyId == companyId
+                && (c.Channel == CommunicationChannel.Telegram || c.Channel == CommunicationChannel.Instagram)
+                && !c.IsArchived
+                && c.ProfileFetchedAt == null
+                && c.ProfileNextAttemptAt == null, cancellationToken);
+        if (conversation is null)
+        {
+            return false;
+        }
+
+        try
+        {
+            return await RefreshOneAsync(conversation, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Immediate profile refresh failed for conversation {ConversationId}", conversation.Id);
+            Defer(conversation, TimeSpan.FromHours(1), countAttempt: true);
+            await db.SaveChangesAsync(cancellationToken);
+            return false;
+        }
     }
 
     private async Task<bool> RefreshOneAsync(Conversation conversation, CancellationToken cancellationToken)
