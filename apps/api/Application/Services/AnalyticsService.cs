@@ -152,7 +152,7 @@ public class AnalyticsService(IAppDbContext db, IGeminiClient gemini) : IAnalyti
         {
             summary = (await gemini.GenerateAsync(
                 $"In one short sentence, summarize a 30-day revenue forecast of {forecast:0.##} based on {openDeals.Count} open deals and outstanding invoices.",
-                maxOutputTokens: 128,
+                maxOutputTokens: 256,
                 cancellationToken: cancellationToken)).Trim();
         }
         catch

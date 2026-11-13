@@ -197,7 +197,7 @@ public class AiService(
                 Reply as JSON: {"intent": "...", "days": number|null, "months": number|null}.
                 Question: {{result.Question}}
                 """;
-            var classifyRaw = await gemini.GenerateAsync(classifyPrompt, jsonMode: true, maxOutputTokens: 256, cancellationToken: cancellationToken);
+            var classifyRaw = await gemini.GenerateAsync(classifyPrompt, jsonMode: true, maxOutputTokens: 512, cancellationToken: cancellationToken);
             using var classifyDoc = JsonDocument.Parse(classifyRaw);
             var intentStr = classifyDoc.RootElement.GetProperty("intent").GetString();
 
@@ -230,7 +230,7 @@ public class AiService(
 
             var rowsJson = JsonSerializer.Serialize(rows);
             var answerPrompt = $"In one sentence, answer the question '{result.Question}' using this data: {rowsJson}";
-            var answer = await gemini.GenerateAsync(answerPrompt, maxOutputTokens: 256, cancellationToken: cancellationToken);
+            var answer = await gemini.GenerateAsync(answerPrompt, maxOutputTokens: 1024, cancellationToken: cancellationToken);
 
             result.Intent = intent;
             result.ResultType = resultType;
@@ -575,7 +575,7 @@ public class AiService(
                 Only set "stage" when dataIntent is "DEALS" and the question names a specific pipeline stage.
                 Question: {{latestQuestion}}
                 """;
-            var classifyRaw = await gemini.GenerateAsync(classifyPrompt, jsonMode: true, maxOutputTokens: 128, cancellationToken: cancellationToken);
+            var classifyRaw = await gemini.GenerateAsync(classifyPrompt, jsonMode: true, maxOutputTokens: 256, cancellationToken: cancellationToken);
             using var classifyDoc = JsonDocument.Parse(classifyRaw);
             var dataIntent = classifyDoc.RootElement.TryGetProperty("dataIntent", out var di) ? di.GetString() : null;
             DealStage? stageFilter = classifyDoc.RootElement.TryGetProperty("stage", out var st)
