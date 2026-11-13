@@ -11,7 +11,9 @@ public record UpdatePlanRequest(Plan Plan);
 
 public record TransferOwnershipRequest(string NewOwnerUserId, string CurrentPassword);
 
-public record IntegrationStatus(bool Connected, bool ComingSoon);
+// NeedsReconnect: the account is stored but the provider no longer accepts it (e.g. Google revoked the refresh token);
+// the UI must ask to reconnect instead of showing it as active.
+public record IntegrationStatus(bool Connected, bool ComingSoon, bool NeedsReconnect = false);
 
 public record IntegrationsStatusDto(
     IntegrationStatus Whatsapp,

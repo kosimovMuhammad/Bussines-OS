@@ -114,7 +114,7 @@ public class MessageActionsTests
         var conv = f.Conv(CommunicationChannel.Telegram, "555");
         f.Db.Add(new TelegramChatLink { CompanyId = f.Company.Id, TelegramAccountId = f.Bot.Id, ChatId = 555, TelegramUserId = 555, ConversationId = conv.Id });
 
-        foreach (var (status, expected) in new (int, Type)[] { (401, typeof(UnauthorizedAppException)), (429, typeof(RateLimitedException)), (400, typeof(SendRejectedException)) })
+        foreach (var (status, expected) in new (int, Type)[] { (401, typeof(ProviderUnauthorizedException)), (429, typeof(RateLimitedException)), (400, typeof(SendRejectedException)) })
         {
             f.Telegram.NextSendException = new ExternalServiceException("nope") { ProviderStatusCode = status };
             await Assert.ThrowsAsync(expected, () => f.Service.SendAsync(f.OwnerActor, conv.Id, new SendMessageRequest(Text: "hi")));

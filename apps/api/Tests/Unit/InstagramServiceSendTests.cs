@@ -82,7 +82,7 @@ public class InstagramServiceSendTests
 
         client.NextSendException = new ExternalServiceException("Error validating access token") { ProviderStatusCode = 401 };
 
-        await Assert.ThrowsAsync<UnauthorizedAppException>(() =>
+        await Assert.ThrowsAsync<ProviderUnauthorizedException>(() =>
             service.SendAsync(company.Id, new SendInstagramMessageRequest(contact.Id, "Salom")));
 
         var communication = Assert.Single(db.Context.Communications);

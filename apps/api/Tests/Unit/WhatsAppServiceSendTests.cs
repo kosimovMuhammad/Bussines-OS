@@ -79,7 +79,7 @@ public class WhatsAppServiceSendTests
 
         client.NextSendException = new ExternalServiceException("Error validating access token") { ProviderStatusCode = 401 };
 
-        await Assert.ThrowsAsync<UnauthorizedAppException>(() =>
+        await Assert.ThrowsAsync<ProviderUnauthorizedException>(() =>
             service.SendAsync(company.Id, new SendWhatsAppRequest(contact.Id, "Hello")));
 
         var communication = Assert.Single(db.Context.Communications);

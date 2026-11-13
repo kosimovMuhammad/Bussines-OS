@@ -49,7 +49,8 @@ public class ChannelGateway(
     IFileStorageService storage,
     IAudioTranscoder transcoder,
     IEnumerable<ISmsProviderClient>? smsClients = null,
-    Microsoft.Extensions.Configuration.IConfiguration? configuration = null) : IChannelGateway
+    Microsoft.Extensions.Configuration.IConfiguration? configuration = null,
+    IEmailAccessTokens? emailTokens = null) : IChannelGateway
 {
     // Telegram refuses deleteMessage for messages older than 48 hours.
     public static readonly TimeSpan TelegramDeleteWindow = TimeSpan.FromHours(48);
@@ -115,14 +116,28 @@ public class ChannelGateway(
                     ?? throw ConversationSendability.ReadOnly(ConversationSendability.NoEmailAddress);
                 var connection = await db.OAuthConnections.IgnoreQueryFilters()
                         .Where(c => c.CompanyId == conversation.CompanyId && (c.Provider == OAuthProvider.Google || c.Provider == OAuthProvider.Microsoft))
-                        .OrderByDescending(c => c.Id == conversation.ChannelAccountId).ThenByDescending(c => c.UpdatedAt)
+                        .OrderBy(c => c.EmailSyncError == EmailAccessTokens.ReconnectRequired).ThenByDescending(c => c.Id == conversation.ChannelAccountId).ThenByDescending(c => c.UpdatedAt)
                         .FirstOrDefaultAsync(cancellationToken)
                     ?? throw new BadRequestException("No email account connected. Connect Gmail/Outlook in Settings first");
-                var token = tokenCipher.Decrypt(connection.EncryptedAccessToken);
                 var subject = string.IsNullOrWhiteSpace(message.EmailSubject) ? "(no subject)" : message.EmailSubject;
-                return connection.Provider == OAuthProvider.Google
-                    ? await gmail.SendEmailAsync(token, to, subject, message.Text, cancellationToken)
-                    : await outlook.SendEmailAsync(token, to, subject, message.Text, cancellationToken);
+                Task<string?> Send(string accessToken) => connection.Provider == OAuthProvider.Google
+                    ? gmail.SendEmailAsync(accessToken, to, subject, message.Text, cancellationToken)
+                    : outlook.SendEmailAsync(accessToken, to, subject, message.Text, cancellationToken);
+
+                if (emailTokens is null)
+                {
+                    return await Send(tokenCipher.Decrypt(connection.EncryptedAccessToken));
+                }
+
+                // Access tokens live ~1 h: refresh before expiry, and once more if the provider still says 401.
+                try
+                {
+                    return await Send(await emailTokens.GetAsync(connection, cancellationToken: cancellationToken));
+                }
+                catch (ExternalServiceException ex) when (ex.ProviderStatusCode == 401)
+                {
+                    return await Send(await emailTokens.GetAsync(connection, forceRefresh: true, cancellationToken));
+                }
             }
 
             case CommunicationChannel.Sms:

@@ -19,7 +19,8 @@ public static class ExternalSendErrorMapper
 
         if (ex.ProviderStatusCode is 401 or 403)
         {
-            return new UnauthorizedAppException($"Reconnect your {channel} account");
+            // 422 provider_unauthorized, never 401 (see ProviderUnauthorizedException).
+            return new ProviderUnauthorizedException(channel);
         }
 
         if (ex.ProviderStatusCode == 429)

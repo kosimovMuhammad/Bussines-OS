@@ -125,7 +125,7 @@ public class SmsTests
         var conversation = await f.Conversations.OpenAsync(f.Company.Id, f.Owner.Id, new OpenConversationRequest(f.Anna.Id, CommunicationChannel.Sms));
 
         f.Client.Fail = new ExternalServiceException("bad key") { ProviderStatusCode = 401 };
-        await Assert.ThrowsAsync<UnauthorizedAppException>(() => f.Actions.SendAsync(f.Actor, conversation.Id, new SendMessageRequest(Text: "x")));
+        await Assert.ThrowsAsync<ProviderUnauthorizedException>(() => f.Actions.SendAsync(f.Actor, conversation.Id, new SendMessageRequest(Text: "x")));
         f.Client.Fail = new ExternalServiceException("slow") { IsTimeout = true };
         await Assert.ThrowsAsync<ServiceUnavailableException>(() => f.Actions.SendAsync(f.Actor, conversation.Id, new SendMessageRequest(Text: "x")));
         f.Client.Fail = null;
@@ -229,7 +229,7 @@ public class SmsTests
         var unauthorized = new SmsToClient(new StubFactory(new RecordingHandler(HttpStatusCode.Unauthorized, """{"message":"Unauthenticated"}""")), NullLogger<SmsToClient>.Instance);
         var ex = await Assert.ThrowsAsync<ExternalServiceException>(() => unauthorized.SendAsync(new Dictionary<string, string> { ["apiKey"] = "k" }, "A", "992900000001", "x", null));
         Assert.Equal(401, ex.ProviderStatusCode);
-        Assert.Equal(typeof(UnauthorizedAppException), ExternalSendErrorMapper.Map("Sms", ex).GetType());
+        Assert.Equal(typeof(ProviderUnauthorizedException), ExternalSendErrorMapper.Map("Sms", ex).GetType());
     }
 
     private sealed class RecordingHandler(HttpStatusCode status, string body) : HttpMessageHandler

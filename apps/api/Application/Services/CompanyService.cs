@@ -77,13 +77,22 @@ public class CompanyService(IAppDbContext db, IAuditLogService auditLog, IPasswo
     public async Task<IntegrationsStatusDto> GetIntegrationsAsync(string companyId, CancellationToken cancellationToken = default)
     {
         var whatsappConnected = await db.WhatsAppAccounts.AnyAsync(w => w.CompanyId == companyId, cancellationToken);
-        var gmailConnected = await db.OAuthConnections.AnyAsync(o => o.CompanyId == companyId && o.Provider == OAuthProvider.Google, cancellationToken);
-        var outlookConnected = await db.OAuthConnections.AnyAsync(o => o.CompanyId == companyId && o.Provider == OAuthProvider.Microsoft, cancellationToken);
+        var mailboxes = await db.OAuthConnections
+            .Where(o => o.CompanyId == companyId && (o.Provider == OAuthProvider.Google || o.Provider == OAuthProvider.Microsoft))
+            .Select(o => new { o.Provider, Dead = o.EmailSyncError == EmailAccessTokens.ReconnectRequired })
+            .ToListAsync(cancellationToken);
+
+        // Connected = stored; NeedsReconnect = every stored mailbox of that provider was refused by the provider.
+        IntegrationStatus Mailbox(OAuthProvider provider)
+        {
+            var rows = mailboxes.Where(m => m.Provider == provider).ToList();
+            return new IntegrationStatus(rows.Count > 0, ComingSoon: false, NeedsReconnect: rows.Count > 0 && rows.All(r => r.Dead));
+        }
 
         return new IntegrationsStatusDto(
             Whatsapp: new IntegrationStatus(whatsappConnected, ComingSoon: false),
-            Gmail: new IntegrationStatus(gmailConnected, ComingSoon: false),
-            Outlook: new IntegrationStatus(outlookConnected, ComingSoon: false),
+            Gmail: Mailbox(OAuthProvider.Google),
+            Outlook: Mailbox(OAuthProvider.Microsoft),
             Telegram: new IntegrationStatus(false, ComingSoon: true),
             Stripe: new IntegrationStatus(false, ComingSoon: true),
             Paypal: new IntegrationStatus(false, ComingSoon: true));

@@ -54,6 +54,7 @@ public static class DependencyInjection
         services.AddScoped<IInstagramTokenRefreshService, InstagramTokenRefreshService>();
         services.AddScoped<IProfileRefreshService, ProfileRefreshService>();
         services.AddScoped<IEmailService, EmailService>();
+        services.AddScoped<IEmailAccessTokens, EmailAccessTokens>();
         services.AddScoped<ICalendarService, CalendarService>();
         services.AddScoped<ICalendarConnectionService, CalendarConnectionService>();
         services.AddScoped<IAiService, AiService>();

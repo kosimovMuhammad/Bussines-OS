@@ -79,6 +79,15 @@ public class CodedAppException(string code, string message, int statusCode = 422
     public int StatusCode { get; } = statusCode;
 }
 
+// The PROVIDER (Gmail, Outlook, Meta, Telegram, SMS) refused our stored credentials: the connected account must be
+// reconnected. Deliberately NOT an HTTP 401 - that status means "your CRM session expired" to the frontend, which would
+// refresh the session and retry (or sign the user out) for a problem that has nothing to do with their session.
+public class ProviderUnauthorizedException(string channel)
+    : CodedAppException("provider_unauthorized", $"Reconnect your {channel} account", 422)
+{
+    public string Channel { get; } = channel;
+}
+
 // The channel's API cannot do this (e.g. editing a sent Instagram message). 422 + code
 // "channel_feature_not_supported" so the UI can hide/disable the action with a translated reason.
 public class ChannelFeatureNotSupportedException(string channel, string feature)

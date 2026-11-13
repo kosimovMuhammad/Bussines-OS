@@ -17,7 +17,8 @@ public class EmailService(
     ITokenCipher tokenCipher,
     ILogger<EmailService> logger,
     IUniqueViolationDetector uniqueViolations,
-    IChatEventPublisher? events = null) : IEmailService
+    IChatEventPublisher? events = null,
+    IEmailAccessTokens? emailTokens = null) : IEmailService
 {
     public string GetGmailAuthUrl(string userId, string companyId) =>
         gmailClient.GetAuthUrl(oauthState.Create(userId, companyId));
@@ -59,11 +60,10 @@ public class EmailService(
         // matches CompanyService.GetIntegrationsAsync's notion of "connected".
         var connection = await db.OAuthConnections
             .Where(c => c.CompanyId == companyId && (c.Provider == OAuthProvider.Google || c.Provider == OAuthProvider.Microsoft))
-            .OrderByDescending(c => c.UpdatedAt)
+            .OrderBy(c => c.EmailSyncError == EmailAccessTokens.ReconnectRequired).ThenByDescending(c => c.UpdatedAt)
             .FirstOrDefaultAsync(cancellationToken)
             ?? throw new BadRequestException("No email account connected. Connect Gmail/Outlook in Settings first");
 
-        var accessToken = tokenCipher.Decrypt(connection.EncryptedAccessToken);
         var channel = connection.Provider == OAuthProvider.Google ? "Gmail" : "Outlook";
 
         var communication = new Communication
@@ -86,9 +86,27 @@ public class EmailService(
 
         try
         {
-            var messageId = connection.Provider == OAuthProvider.Google
-                ? await gmailClient.SendEmailAsync(accessToken, contact.Email, request.Subject, request.Body, cancellationToken)
-                : await outlookClient.SendEmailAsync(accessToken, contact.Email, request.Subject, request.Body, cancellationToken);
+            Task<string?> Send(string accessToken) => connection.Provider == OAuthProvider.Google
+                ? gmailClient.SendEmailAsync(accessToken, contact.Email, request.Subject, request.Body, cancellationToken)
+                : outlookClient.SendEmailAsync(accessToken, contact.Email, request.Subject, request.Body, cancellationToken);
+
+            string? messageId;
+            if (emailTokens is null)
+            {
+                messageId = await Send(tokenCipher.Decrypt(connection.EncryptedAccessToken));
+            }
+            else
+            {
+                // Access tokens live ~1 h: refresh before expiry, and once more if the provider still says 401.
+                try
+                {
+                    messageId = await Send(await emailTokens.GetAsync(connection, cancellationToken: cancellationToken));
+                }
+                catch (ExternalServiceException ex) when (ex.ProviderStatusCode == 401)
+                {
+                    messageId = await Send(await emailTokens.GetAsync(connection, forceRefresh: true, cancellationToken));
+                }
+            }
 
             communication.Status = CommunicationStatus.Sent;
             communication.ProviderMessageId = messageId;
@@ -102,9 +120,12 @@ public class EmailService(
             db.Communications.Add(communication);
             await db.SaveChangesAsync(cancellationToken);
             logger.LogInformation(ex, "{Channel} send failed: contactId={ContactId} to={To} sentBy={UserId}", channel, contact.Id, MaskEmail(contact.Email), userId);
-            throw ex is ExternalServiceException ese
-                ? ExternalSendErrorMapper.Map(channel, ese)
-                : new ExternalServiceException($"Failed to send email: {ex.Message}");
+            throw ex switch
+            {
+                ProviderUnauthorizedException => ex,
+                ExternalServiceException ese => ExternalSendErrorMapper.Map(channel, ese),
+                _ => new ExternalServiceException($"Failed to send email: {ex.Message}"),
+            };
         }
 
         db.Communications.Add(communication);
@@ -154,6 +175,9 @@ public class EmailService(
         connection.EncryptedAccessToken = tokenCipher.Encrypt(tokens.AccessToken);
         connection.EncryptedRefreshToken = tokens.RefreshToken is null ? connection.EncryptedRefreshToken : tokenCipher.Encrypt(tokens.RefreshToken);
         connection.ExpiresAt = tokens.ExpiresAt;
+        // A (re)connect is a fresh grant: clear "reconnect_required" and make this the mailbox sends use.
+        connection.EmailSyncError = null;
+        connection.UpdatedAt = DateTime.UtcNow;
 
         await db.SaveChangesAsync(cancellationToken);
     }

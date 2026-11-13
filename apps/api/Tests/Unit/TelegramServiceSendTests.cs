@@ -83,7 +83,7 @@ public class TelegramServiceSendTests
 
         client.NextSendException = new ExternalServiceException("Unauthorized") { ProviderStatusCode = 401 };
 
-        await Assert.ThrowsAsync<UnauthorizedAppException>(() =>
+        await Assert.ThrowsAsync<ProviderUnauthorizedException>(() =>
             service.SendAsync(company.Id, new SendTelegramMessageRequest(contact.Id, "Salom")));
 
         var communication = Assert.Single(db.Context.Communications);

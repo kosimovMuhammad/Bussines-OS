@@ -197,6 +197,12 @@ public class GmailInboxClient(IHttpClientFactory httpClientFactory, IConfigurati
 
         if (!response.IsSuccessStatusCode)
         {
+            // Google's error/error_description carry no secrets (e.g. invalid_grant "Token has been expired or revoked",
+            // which is also what a "Testing" OAuth app does to every refresh token after 7 days).
+            var reason = await response.Content.ReadAsStringAsync(cancellationToken);
+            logger.LogWarning("Google refused to refresh a Gmail token: status={Status} body={Body}",
+                (int)response.StatusCode, reason.Length > 300 ? reason[..300] : reason);
+
             // invalid_grant = the user revoked access: surface as 401 so the account shows "reconnect".
             throw new ExternalServiceException("Google rejected the refresh token") { ProviderStatusCode = response.StatusCode == System.Net.HttpStatusCode.BadRequest ? 401 : (int)response.StatusCode };
         }

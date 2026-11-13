@@ -118,7 +118,7 @@ public class EmailServiceSendTests
 
         gmail.NextSendException = new ExternalServiceException("invalid_grant") { ProviderStatusCode = 401 };
 
-        await Assert.ThrowsAsync<UnauthorizedAppException>(() =>
+        await Assert.ThrowsAsync<ProviderUnauthorizedException>(() =>
             service.SendAsync(company.Id, user.Id, new SendEmailRequest(contact.Id, "Hi", "Body")));
 
         var communication = Assert.Single(db.Context.Communications);
