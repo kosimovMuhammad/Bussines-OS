@@ -20,6 +20,7 @@ public class AiUsageService(IAppDbContext db) : IAiUsageService
         [AiUsageEndpoints.GenerateQuotation] = 0.003m,
         [AiUsageEndpoints.Forecast] = 0.001m,
         [AiUsageEndpoints.Assistant] = 0.003m,
+        [AiUsageEndpoints.SuggestReply] = 0.002m,
     };
 
     public async Task RecordAsync(string companyId, string? userId, string endpoint, int requestCount = 1, int? tokensUsed = null, CancellationToken cancellationToken = default)

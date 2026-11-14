@@ -24,6 +24,7 @@ public static class DependencyInjection
         services.AddScoped<ITimeEntriesService, TimeEntriesService>();
         services.AddScoped<ICommunicationsService, CommunicationsService>();
         services.AddScoped<IConversationsService, ConversationsService>();
+        services.AddScoped<BusinessDataQueries>();
         services.AddScoped<IConversationContactLinker, ConversationContactLinker>();
         services.AddScoped<IConversationMergeService, ConversationMergeService>();
         services.AddScoped<IMessageActionsService, MessageActionsService>();

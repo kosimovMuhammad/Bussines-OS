@@ -26,7 +26,8 @@ public class AiController(
     IValidator<AiForecastRequest> forecastValidator,
     IValidator<AiAssistantMessageRequest> assistantMessageValidator,
     ISuggestReplyService suggestReplyService,
-    IValidator<SuggestReplyRequest> suggestReplyValidator) : ControllerBase
+    IValidator<SuggestReplyRequest> suggestReplyValidator,
+    IValidator<SummarizeConversationRequest> summarizeConversationValidator) : ControllerBase
 {
     // AI-suggested replies for an open conversation (plan-gated like the other AI endpoints; nothing is sent).
     [HttpPost("suggest-reply")]
@@ -111,4 +112,25 @@ public class AiController(
     [ProducesResponseType<AiAssistantConversationDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> GetAssistantConversation(string id, CancellationToken ct) =>
         Ok(await aiService.GetAssistantConversationAsync(currentUser.CompanyId!, id, ct));
+
+    // The caller's own recent assistant chats, newest first.
+    [HttpGet("assistant/conversations")]
+    [ProducesResponseType<IReadOnlyList<AiAssistantConversationSummaryDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ListAssistantConversations([FromQuery] int limit = 20, CancellationToken ct = default) =>
+        Ok(await aiService.ListAssistantConversationsAsync(currentUser.CompanyId!, currentUser.UserId!, limit, ct));
+
+    // Recent "ask your data" questions of the company, newest first.
+    [HttpGet("query/history")]
+    [ProducesResponseType<IReadOnlyList<AiQueryHistoryItemDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> QueryHistory([FromQuery] int limit = 10, CancellationToken ct = default) =>
+        Ok(await aiService.GetQueryHistoryAsync(currentUser.CompanyId!, limit, ct));
+
+    // Summary of a whole customer chat: summary, sentiment, next steps, follow-up date. Synchronous.
+    [HttpPost("summarize-conversation")]
+    [ProducesResponseType<AiConversationSummaryDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> SummarizeConversation(SummarizeConversationRequest request, CancellationToken ct)
+    {
+        await summarizeConversationValidator.ValidateAndThrowAppAsync(request, ct);
+        return Ok(await aiService.SummarizeConversationAsync(currentUser.CompanyId!, currentUser.UserId!, request.ConversationId, ct));
+    }
 }

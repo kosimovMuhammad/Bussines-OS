@@ -37,7 +37,12 @@ public record AiForecastRequest(string? Period);
 
 public record TopExpectedPaymentDto(string ContactId, string ContactName, decimal Amount);
 
-public record AiForecastDto(decimal EstimatedAmount, string Currency, double ConfidencePercent, string Period, IReadOnlyList<TopExpectedPaymentDto> TopExpectedPayments);
+// History: money received in the previous periods (oldest first); Low/High: the forecast band; ChangePercent: forecast vs the
+// last finished period (null when that period had no revenue).
+public record AiForecastPointDto(string Label, decimal Amount);
+
+public record AiForecastDto(decimal EstimatedAmount, string Currency, double ConfidencePercent, string Period, IReadOnlyList<TopExpectedPaymentDto> TopExpectedPayments,
+    IReadOnlyList<AiForecastPointDto>? History = null, decimal? Low = null, decimal? High = null, double? ChangePercent = null, string? PeriodKind = null);
 
 public record AiUsageBreakdownDto(string Endpoint, int RequestCount, int TokensUsed, decimal Cost);
 
@@ -85,11 +90,27 @@ public class AiForecastRequestValidator : AbstractValidator<AiForecastRequest>
 {
     public AiForecastRequestValidator() =>
         RuleFor(x => x.Period)
-            .Matches(@"^\d{4}-(0[1-9]|1[0-2])$").WithMessage("Period must be in 'yyyy-MM' format")
+            .Matches(@"^(\d{4}-(0[1-9]|1[0-2])|week|month|quarter|year)$").WithMessage("Period must be week, month, quarter, year or yyyy-MM")
             .When(x => x.Period is not null);
 }
 
 public class AiAssistantMessageRequestValidator : AbstractValidator<AiAssistantMessageRequest>
 {
     public AiAssistantMessageRequestValidator() => RuleFor(x => x.Message).NotEmpty();
+}
+
+public record AiQueryHistoryItemDto(string Id, string Question, string Status, DateTime CreatedAt);
+
+public record AiAssistantConversationSummaryDto(string Id, string Title, DateTime UpdatedAt);
+
+public record SummarizeConversationRequest(string ConversationId);
+
+// A whole-chat summary for the "chat summary" tool: Sentiment is Positive | Neutral | Negative.
+public record AiConversationSummaryDto(
+    string ConversationId, string? ContactId, string ContactName, string Channel, int MessageCount,
+    string Summary, string Sentiment, IReadOnlyList<string> Tasks, DateTime? FollowUpDate);
+
+public class SummarizeConversationRequestValidator : AbstractValidator<SummarizeConversationRequest>
+{
+    public SummarizeConversationRequestValidator() => RuleFor(x => x.ConversationId).NotEmpty();
 }

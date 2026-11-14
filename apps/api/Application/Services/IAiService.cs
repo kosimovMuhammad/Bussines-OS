@@ -16,6 +16,12 @@ public interface IAiService
     Task<AiAssistantSendResultDto> SendAssistantMessageAsync(string companyId, string userId, AiAssistantMessageRequest request, CancellationToken cancellationToken = default);
     Task<AiAssistantConversationDto> GetAssistantConversationAsync(string companyId, string id, CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<AiAssistantConversationSummaryDto>> ListAssistantConversationsAsync(string companyId, string userId, int limit, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<AiQueryHistoryItemDto>> GetQueryHistoryAsync(string companyId, int limit, CancellationToken cancellationToken = default);
+
+    Task<AiConversationSummaryDto> SummarizeConversationAsync(string companyId, string userId, string conversationId, CancellationToken cancellationToken = default);
+
     Task ProcessSummarizeAsync(string communicationId, CancellationToken cancellationToken = default);
     Task ProcessQueryAsync(string aiQueryResultId, CancellationToken cancellationToken = default);
     Task ProcessDraftEmailAsync(string aiEmailDraftId, CancellationToken cancellationToken = default);

@@ -123,6 +123,10 @@ public partial class GeminiClient(IHttpClientFactory httpClientFactory, IConfigu
         }
 
         var body = JsonSerializer.Deserialize<JsonElement>(rawBody);
+        if (body.TryGetProperty("usageMetadata", out var usage) && usage.TryGetProperty("totalTokenCount", out var total) && total.TryGetInt32(out var tokens))
+        {
+            AiTokenMeter.Add(tokens);
+        }
 
         if (!body.TryGetProperty("candidates", out var candidates) || candidates.GetArrayLength() == 0)
         {
