@@ -13,6 +13,8 @@ public class Branch : ITenantScoped
     public string? Country { get; set; }
     public string Timezone { get; set; } = "Asia/Dushanbe";
     public bool IsHeadquarters { get; set; }
+    // Monthly revenue plan shown on the dashboard; null = no plan set.
+    public decimal? MonthlyRevenueTarget { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

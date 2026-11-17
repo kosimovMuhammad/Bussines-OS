@@ -39,7 +39,7 @@ Generate a random 64-hex value: `openssl rand -hex 32`.
 
 ### Optional integrations
 
-Instagram (`INSTAGRAM_*`), WhatsApp (`WHATSAPP_*`), Microsoft (`MICROSOFT_*`), Gemini (`GEMINI_API_KEY`),
+Instagram (`INSTAGRAM_*`), WhatsApp (`WHATSAPP_*`), Microsoft (`MICROSOFT_*`), Gemini (`GEMINI_API_KEY`), Groq (`GROQ_API_KEY`, used first when set, Gemini as fallback),
 S3 (`AWS_*`), SMTP (`EmailSettings:*`). The full list with comments is in
 `apps/api/WebApi/user-secrets.example.json` and `.env.example`.
 

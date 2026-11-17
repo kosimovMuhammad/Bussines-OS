@@ -560,6 +560,10 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("isHeadquarters");
 
+                    b.Property<decimal?>("MonthlyRevenueTarget")
+                        .HasColumnType("numeric")
+                        .HasColumnName("monthlyRevenueTarget");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text")
@@ -2123,6 +2127,10 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.Property<DateTime>("IssueDate")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("issueDate");
+
+                    b.Property<DateTime?>("LastRemindedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("lastRemindedAt");
 
                     b.Property<string>("Notes")
                         .HasColumnType("text")

@@ -108,7 +108,10 @@ public static class DependencyInjection
         services.AddSingleton<IGmailClient, GmailClient>();
         services.AddSingleton<IOutlookClient, OutlookClient>();
         services.AddSingleton<IGoogleCalendarClient, GoogleCalendarClient>();
-        services.AddSingleton<IGeminiClient, GeminiClient>();
+        // AI: Groq first when GROQ_API_KEY is set (AI_PROVIDER overrides), the other provider as fallback.
+        services.AddSingleton<GeminiClient>();
+        services.AddSingleton<GroqClient>();
+        services.AddSingleton<IGeminiClient, RoutingAiClient>();
         services.AddSingleton<IQuotationPdfRenderer, QuestPdfQuotationRenderer>();
         services.AddSingleton<IInvoicePdfRenderer, QuestPdfInvoiceRenderer>();
         services.AddSingleton<IPaymentProvider, UnconfiguredPaymentProvider>();

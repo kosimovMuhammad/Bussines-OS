@@ -419,6 +419,7 @@ public class OrganizationService(IAppDbContext db) : IOrganizationService
             Country = request.Country,
             Timezone = string.IsNullOrWhiteSpace(request.Timezone) ? "Asia/Dushanbe" : request.Timezone,
             IsHeadquarters = request.IsHeadquarters,
+            MonthlyRevenueTarget = request.MonthlyRevenueTarget is > 0 ? request.MonthlyRevenueTarget : null,
         };
 
         if (request.IsHeadquarters)
@@ -469,6 +470,11 @@ public class OrganizationService(IAppDbContext db) : IOrganizationService
         else if (request.IsHeadquarters is false)
         {
             branch.IsHeadquarters = false;
+        }
+
+        if (request.MonthlyRevenueTarget is { } target)
+        {
+            branch.MonthlyRevenueTarget = target > 0 ? target : null;
         }
 
         branch.UpdatedAt = DateTime.UtcNow;
@@ -552,5 +558,5 @@ public class OrganizationService(IAppDbContext db) : IOrganizationService
         t.Id, t.DepartmentId, t.Name, t.Description, t.TeamLeadId, t.TeamLead?.Name, t.CreatedAt, t.UpdatedAt);
 
     private static BranchDto ToDto(Branch b) => new(
-        b.Id, b.Name, b.Address, b.City, b.Country, b.Timezone, b.IsHeadquarters, b.CreatedAt, b.UpdatedAt);
+        b.Id, b.Name, b.Address, b.City, b.Country, b.Timezone, b.IsHeadquarters, b.CreatedAt, b.UpdatedAt, b.MonthlyRevenueTarget);
 }

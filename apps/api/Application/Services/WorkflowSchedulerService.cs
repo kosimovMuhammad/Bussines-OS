@@ -29,14 +29,28 @@ public class WorkflowSchedulerService(IAppDbContext db, IWorkflowExecutionServic
 
         foreach (var trigger in due)
         {
-            trigger.NextRunAtUtc = ComputeNextRun(trigger.CronExpression!, now);
+            var zone = WorkflowCron.Zone(await db.Companies.Where(c => c.Id == trigger.CompanyId).Select(c => c.Timezone).FirstOrDefaultAsync(cancellationToken));
+            trigger.NextRunAtUtc = ComputeNextRun(trigger.CronExpression!, now, zone);
 
             if (!trigger.Workflow.IsActive)
             {
                 continue;
             }
 
-            await executionService.RunWorkflowAsync(trigger.Workflow, null, null, null, WorkflowTriggerSource.Schedule, cancellationToken);
+            // A schedule with a record type ("every Monday, for each invoice...") runs once per record of
+            // that type; the workflow's own conditions pick which ones. Without one it runs once.
+            var entityType = ParseRelativeConfig(trigger.ConfigJson)?.EntityType;
+            var records = entityType is null ? null : await LoadScheduledRecordsAsync(trigger.CompanyId, entityType, cancellationToken);
+            if (records is null)
+            {
+                await executionService.RunWorkflowAsync(trigger.Workflow, null, null, null, WorkflowTriggerSource.Schedule, cancellationToken);
+                continue;
+            }
+
+            foreach (var (id, record) in records)
+            {
+                await executionService.RunWorkflowAsync(trigger.Workflow, CanonicalEntity(entityType!), id, record, WorkflowTriggerSource.Schedule, cancellationToken);
+            }
         }
 
         if (due.Count > 0)
@@ -87,11 +101,35 @@ public class WorkflowSchedulerService(IAppDbContext db, IWorkflowExecutionServic
         }
     }
 
-    private static DateTime? ComputeNextRun(string cronExpression, DateTime fromUtc)
+    private const int MaxScheduledRecords = 200;
+
+    private static string CanonicalEntity(string entityType) => entityType.ToLowerInvariant() switch
+    {
+        "invoice" => nameof(Invoice),
+        "deal" => nameof(Deal),
+        "contact" => nameof(Contact),
+        _ => nameof(TaskItem),
+    };
+
+    private async Task<List<(string Id, object Record)>?> LoadScheduledRecordsAsync(string companyId, string entityType, CancellationToken ct) =>
+        entityType.ToLowerInvariant() switch
+        {
+            "invoice" => (await db.Invoices.IgnoreQueryFilters().Where(i => i.CompanyId == companyId).OrderByDescending(i => i.CreatedAt).Take(MaxScheduledRecords).ToListAsync(ct))
+                .Select(i => (i.Id, (object)i)).ToList(),
+            "deal" => (await db.Deals.IgnoreQueryFilters().Where(d => d.CompanyId == companyId && !d.IsArchived).OrderByDescending(d => d.CreatedAt).Take(MaxScheduledRecords).ToListAsync(ct))
+                .Select(d => (d.Id, (object)d)).ToList(),
+            "contact" => (await db.Contacts.IgnoreQueryFilters().Where(c => c.CompanyId == companyId && !c.IsArchived).OrderByDescending(c => c.CreatedAt).Take(MaxScheduledRecords).ToListAsync(ct))
+                .Select(c => (c.Id, (object)c)).ToList(),
+            "taskitem" or "task" => (await db.Tasks.IgnoreQueryFilters().Where(t => t.CompanyId == companyId && !t.IsArchived).OrderByDescending(t => t.CreatedAt).Take(MaxScheduledRecords).ToListAsync(ct))
+                .Select(t => (t.Id, (object)t)).ToList(),
+            _ => null,
+        };
+
+    private static DateTime? ComputeNextRun(string cronExpression, DateTime fromUtc, TimeZoneInfo zone)
     {
         try
         {
-            return CronExpression.Parse(cronExpression).GetNextOccurrence(fromUtc, TimeZoneInfo.Utc);
+            return WorkflowCron.Next(cronExpression, fromUtc, zone);
         }
         catch (CronFormatException)
         {

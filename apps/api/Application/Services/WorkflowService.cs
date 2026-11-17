@@ -44,7 +44,7 @@ public class WorkflowService(IAppDbContext db, ILimitEnforcementService limitEnf
             CreatedBy = actorUserId,
         };
 
-        workflow.Trigger = BuildTrigger(companyId, workflow.Id, request.Trigger);
+        workflow.Trigger = BuildTrigger(companyId, workflow.Id, request.Trigger, await CompanyZoneAsync(companyId, cancellationToken));
         workflow.ConditionGroups = BuildGroups(workflow.Id, null, request.ConditionGroups ?? []);
         workflow.Actions = BuildActions(workflow.Id, request.Actions);
 
@@ -95,7 +95,7 @@ public class WorkflowService(IAppDbContext db, ILimitEnforcementService limitEnf
                 db.WorkflowTriggers.Remove(workflow.Trigger);
             }
 
-            workflow.Trigger = BuildTrigger(companyId, id, request.Trigger);
+            workflow.Trigger = BuildTrigger(companyId, id, request.Trigger, await CompanyZoneAsync(companyId, cancellationToken));
         }
 
         workflow.UpdatedAt = DateTime.UtcNow;
@@ -133,7 +133,18 @@ public class WorkflowService(IAppDbContext db, ILimitEnforcementService limitEnf
             throw new NotFoundException("Workflow not found");
         }
 
-        var source = db.WorkflowExecutions.Where(e => e.WorkflowId == workflowId);
+        var source = db.WorkflowExecutions.Include(e => e.Steps).Where(e => e.WorkflowId == workflowId);
+        if (query.Days is > 0)
+        {
+            var since = DateTime.UtcNow.AddDays(-query.Days.Value);
+            source = source.Where(e => e.StartedAt >= since);
+        }
+
+        if (query.Status is not null)
+        {
+            source = source.Where(e => e.Status == query.Status);
+        }
+
         var total = await source.CountAsync(cancellationToken);
         var page = Math.Max(query.Page, 1);
         var limit = Math.Max(query.Limit, 1);
@@ -165,7 +176,10 @@ public class WorkflowService(IAppDbContext db, ILimitEnforcementService limitEnf
             .AsSplitQuery()
             .SingleOrDefaultAsync(w => w.Id == id, cancellationToken);
 
-    private static WorkflowTrigger BuildTrigger(string companyId, string workflowId, CreateWorkflowTriggerRequest request) => new()
+    private async Task<TimeZoneInfo> CompanyZoneAsync(string companyId, CancellationToken cancellationToken) =>
+        WorkflowCron.Zone(await db.Companies.Where(c => c.Id == companyId).Select(c => c.Timezone).FirstOrDefaultAsync(cancellationToken));
+
+    private static WorkflowTrigger BuildTrigger(string companyId, string workflowId, CreateWorkflowTriggerRequest request, TimeZoneInfo zone) => new()
     {
         CompanyId = companyId,
         WorkflowId = workflowId,
@@ -173,18 +187,17 @@ public class WorkflowService(IAppDbContext db, ILimitEnforcementService limitEnf
         ConfigJson = request.ConfigJson,
         CronExpression = request.CronExpression,
         NextRunAtUtc = request.Type == WorkflowTriggerType.TimeBased && request.CronExpression is not null
-            ? ComputeNextRun(request.CronExpression)
+            ? ComputeNextRun(request.CronExpression, zone)
             : null,
     };
 
     // Fails fast at create/update time rather than silently never firing - an invalid
     // cron expression is a configuration error the caller should see immediately.
-    private static DateTime ComputeNextRun(string cronExpression)
+    private static DateTime ComputeNextRun(string cronExpression, TimeZoneInfo zone)
     {
         try
         {
-            var parsed = CronExpression.Parse(cronExpression);
-            return parsed.GetNextOccurrence(DateTime.UtcNow, TimeZoneInfo.Utc)
+            return WorkflowCron.Next(cronExpression, DateTime.UtcNow, zone)
                 ?? throw new ConflictException("Cron expression has no future occurrences");
         }
         catch (CronFormatException ex)
@@ -281,8 +294,12 @@ public class WorkflowService(IAppDbContext db, ILimitEnforcementService limitEnf
             w.Actions.OrderBy(a => a.OrderIndex).Select(a => new WorkflowActionDto(a.Id, a.Type, a.ConfigJson, a.OrderIndex)).ToList());
     }
 
-    private static WorkflowExecutionDto ToExecutionDto(WorkflowExecution e) => new(
-        e.Id, e.WorkflowId, e.TriggeredBy, e.Status, e.StartedAt, e.CompletedAt);
+    private static WorkflowExecutionDto ToExecutionDto(WorkflowExecution e)
+    {
+        var context = WorkflowRunText.Context(e.TriggerContextJson);
+        return new(e.Id, e.WorkflowId, e.TriggeredBy, e.Status, e.StartedAt, e.CompletedAt,
+            WorkflowRunText.Error(e), context.EntityType, context.EntityId, e.Steps.Count);
+    }
 
     private static WorkflowExecutionDetailDto ToExecutionDetailDto(WorkflowExecution e) => new(
         e.Id, e.WorkflowId, e.TriggeredBy, e.TriggerContextJson, e.Status, e.StartedAt, e.CompletedAt,

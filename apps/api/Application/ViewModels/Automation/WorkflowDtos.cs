@@ -52,7 +52,9 @@ public record UpdateWorkflowRequest(
     IReadOnlyList<CreateConditionGroupRequest>? ConditionGroups,
     IReadOnlyList<CreateWorkflowActionRequest>? Actions);
 
-public record WorkflowExecutionDto(string Id, string WorkflowId, WorkflowTriggerSource TriggeredBy, ExecutionStatus Status, DateTime StartedAt, DateTime? CompletedAt);
+// Error: the first failed step's message (or why the run was skipped); EntityType/EntityId: the record that started it.
+public record WorkflowExecutionDto(string Id, string WorkflowId, WorkflowTriggerSource TriggeredBy, ExecutionStatus Status, DateTime StartedAt, DateTime? CompletedAt,
+    string? Error = null, string? EntityType = null, string? EntityId = null, int StepCount = 0);
 
 public record WorkflowExecutionStepDto(string Id, string? ActionId, WorkflowActionType ActionType, StepStatus Status, string? Output, string? Error, DateTime ExecutedAt);
 
@@ -66,7 +68,8 @@ public record WorkflowExecutionDetailDto(
     DateTime? CompletedAt,
     IReadOnlyList<WorkflowExecutionStepDto> Steps);
 
-public record QueryWorkflowExecutionsRequest(int Page = 1, int Limit = 20);
+/// <param name="Days">Only runs started in the last N days.</param>
+public record QueryWorkflowExecutionsRequest(int Page = 1, int Limit = 20, ExecutionStatus? Status = null, int? Days = null);
 
 public class CreateWorkflowRequestValidator : AbstractValidator<CreateWorkflowRequest>
 {

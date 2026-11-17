@@ -53,11 +53,13 @@ public record BranchDto(
     string Timezone,
     bool IsHeadquarters,
     DateTime CreatedAt,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    decimal? MonthlyRevenueTarget = null);
 
-public record CreateBranchRequest(string Name, string? Address, string? City, string? Country, string? Timezone, bool IsHeadquarters = false);
+public record CreateBranchRequest(string Name, string? Address, string? City, string? Country, string? Timezone, bool IsHeadquarters = false, decimal? MonthlyRevenueTarget = null);
 
-public record UpdateBranchRequest(string? Name, string? Address, string? City, string? Country, string? Timezone, bool? IsHeadquarters);
+// MonthlyRevenueTarget: null = keep, 0 = remove the plan, > 0 = new monthly plan.
+public record UpdateBranchRequest(string? Name, string? Address, string? City, string? Country, string? Timezone, bool? IsHeadquarters, decimal? MonthlyRevenueTarget = null);
 
 public class CreateDepartmentRequestValidator : AbstractValidator<CreateDepartmentRequest>
 {
@@ -104,6 +106,7 @@ public class CreateBranchRequestValidator : AbstractValidator<CreateBranchReques
     public CreateBranchRequestValidator()
     {
         RuleFor(x => x.Name).NotEmpty();
+        RuleFor(x => x.MonthlyRevenueTarget).GreaterThanOrEqualTo(0).When(x => x.MonthlyRevenueTarget is not null);
     }
 }
 
@@ -112,5 +115,6 @@ public class UpdateBranchRequestValidator : AbstractValidator<UpdateBranchReques
     public UpdateBranchRequestValidator()
     {
         RuleFor(x => x.Name).NotEmpty().When(x => x.Name is not null);
+        RuleFor(x => x.MonthlyRevenueTarget).GreaterThanOrEqualTo(0).When(x => x.MonthlyRevenueTarget is not null);
     }
 }

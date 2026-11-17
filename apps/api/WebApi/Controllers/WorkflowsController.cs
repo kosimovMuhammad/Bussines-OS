@@ -19,8 +19,31 @@ public class WorkflowsController(
     IWorkflowService workflowService,
     ICurrentUserContext currentUser,
     IValidator<CreateWorkflowRequest> createValidator,
-    IValidator<UpdateWorkflowRequest> updateValidator) : ControllerBase
+    IValidator<UpdateWorkflowRequest> updateValidator,
+    WorkflowInsightsService insights,
+    IValidator<WorkflowAiDraftRequest> aiDraftValidator) : ControllerBase
 {
+    // The automation page in one call: headline numbers + every workflow with its run stats.
+    [HttpGet("overview")]
+    [ProducesResponseType<WorkflowOverviewDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Overview(CancellationToken ct) =>
+        Ok(await insights.OverviewAsync(currentUser.CompanyId!, ct));
+
+    // Dry run against the newest record of the trigger's type: shows what would happen, sends nothing.
+    [HttpPost("{id}/test")]
+    [ProducesResponseType<WorkflowTestResultDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Test(string id, CancellationToken ct) =>
+        Ok(await insights.TestAsync(currentUser.CompanyId!, id, ct));
+
+    // "AI helper": a plain-language description -> an unsaved workflow draft for the editor.
+    [HttpPost("ai-draft")]
+    [ProducesResponseType<CreateWorkflowRequest>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> AiDraft(WorkflowAiDraftRequest request, CancellationToken ct)
+    {
+        await aiDraftValidator.ValidateAndThrowAppAsync(request, ct);
+        return Ok(await insights.DraftAsync(currentUser.CompanyId!, request, ct));
+    }
+
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<WorkflowDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List(CancellationToken ct) =>

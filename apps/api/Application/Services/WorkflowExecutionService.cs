@@ -227,13 +227,14 @@ public class WorkflowExecutionService(IAppDbContext db, IWorkflowActionExecutor 
         nameof(Contact) => await db.Contacts.FindAsync([entityId], cancellationToken),
         nameof(Deal) => await db.Deals.FindAsync([entityId], cancellationToken),
         nameof(TaskItem) => await db.Tasks.FindAsync([entityId], cancellationToken),
+        nameof(Invoice) => await db.Invoices.FindAsync([entityId], cancellationToken),
         _ => null,
     };
 
     // Flattens scalar properties of a tracked entity into a case-insensitive lookup usable
     // both for condition evaluation (bare field name, e.g. "Stage") and template resolution
     // (dotted, e.g. "deal.stage").
-    private static Dictionary<string, string?> FlattenEntity(object record, string entityType)
+    internal static Dictionary<string, string?> FlattenEntity(object record, string entityType)
     {
         var values = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
         var prefix = entityType.ToLowerInvariant();

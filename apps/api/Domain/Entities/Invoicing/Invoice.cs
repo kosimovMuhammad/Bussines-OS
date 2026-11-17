@@ -20,6 +20,8 @@ public class Invoice : ITenantScoped, IVersioned
     public DateTime IssueDate { get; set; } = DateTime.UtcNow;
     public DateTime DueDate { get; set; }
     public string? Notes { get; set; }
+    // Last payment reminder sent from the dashboard.
+    public DateTime? LastRemindedAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 

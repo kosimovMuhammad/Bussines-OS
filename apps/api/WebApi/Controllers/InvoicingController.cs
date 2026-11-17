@@ -21,8 +21,15 @@ public class InvoicingController(
     IValidator<CreateInvoiceRequest> createValidator,
     IValidator<UpdateInvoiceRequest> updateValidator,
     IValidator<UpdateInvoiceStatusRequest> updateStatusValidator,
-    IValidator<CreatePaymentRequest> createPaymentValidator) : ControllerBase
+    IValidator<CreatePaymentRequest> createPaymentValidator,
+    DashboardHomeService dashboardHome) : ControllerBase
 {
+    // Payment reminder to the client (e-mail through the connected mailbox, otherwise WhatsApp).
+    [HttpPost("{id}/remind")]
+    [ProducesResponseType<BusinessOS.Application.ViewModels.Analytics.DashboardRemindResultDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Remind(string id, CancellationToken ct) =>
+        Ok(await dashboardHome.RemindAsync(currentUser.CompanyId!, currentUser.UserId!, id, ct));
+
     [HttpGet]
     [ProducesResponseType<PagedResult<InvoiceDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> List([FromQuery] QueryInvoicesRequest query, CancellationToken ct) =>

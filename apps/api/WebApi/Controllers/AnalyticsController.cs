@@ -12,8 +12,14 @@ namespace BusinessOS.WebApi.Controllers;
 [Route("dashboard")]
 [Authorize]
 [RequireModule(ModuleName.Dashboard)]
-public class AnalyticsController(IAnalyticsService analyticsService, ICurrentUserContext currentUser) : ControllerBase
+public class AnalyticsController(IAnalyticsService analyticsService, DashboardHomeService home, ICurrentUserContext currentUser) : ControllerBase
 {
+    // The home dashboard in one call; branchId limits every number to one branch.
+    [HttpGet("home")]
+    [ProducesResponseType<DashboardHomeDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Home([FromQuery] string? branchId, CancellationToken ct) =>
+        Ok(await home.GetAsync(currentUser.CompanyId!, currentUser.UserId!, branchId, ct: ct));
+
     [HttpGet]
     [ProducesResponseType<DashboardOverviewDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Overview(CancellationToken ct) =>

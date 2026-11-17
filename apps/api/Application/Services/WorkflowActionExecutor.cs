@@ -34,9 +34,10 @@ public class WorkflowActionExecutor(
         var userId = ResolveUserId(config.GetValueOrDefault("userId"), fieldValues)
             ?? throw new InvalidOperationException("SendNotification action has no resolvable recipient user id");
 
+        // The type only picks the icon in the bell; an automation without one reads as a lead/record update.
         if (!Enum.TryParse<NotificationType>(config.GetValueOrDefault("type"), true, out var type))
         {
-            throw new InvalidOperationException("SendNotification action config.type is missing or invalid");
+            type = NotificationType.LeadAssigned;
         }
 
         var title = TemplateResolver.Resolve(config.GetValueOrDefault("title") ?? "Automation notification", fieldValues);
