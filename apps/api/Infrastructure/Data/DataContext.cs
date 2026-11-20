@@ -24,6 +24,9 @@ public class DataContext(DbContextOptions<DataContext> options, ICurrentTenantCo
     public DbSet<Contact> Contacts => Set<Contact>();
     public DbSet<ClientCompany> ClientCompanies => Set<ClientCompany>();
     public DbSet<WorkDay> WorkDays => Set<WorkDay>();
+    public DbSet<Campaign> Campaigns => Set<Campaign>();
+    public DbSet<CampaignRecipient> CampaignRecipients => Set<CampaignRecipient>();
+    public DbSet<WebForm> WebForms => Set<WebForm>();
     public DbSet<Deal> Deals => Set<Deal>();
     public DbSet<InboundWebhookEvent> InboundWebhookEvents => Set<InboundWebhookEvent>();
     public DbSet<Pipeline> Pipelines => Set<Pipeline>();

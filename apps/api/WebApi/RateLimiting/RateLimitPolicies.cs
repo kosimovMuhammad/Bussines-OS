@@ -12,6 +12,8 @@ namespace BusinessOS.WebApi.RateLimiting;
 //             them retry later; the point is to stop a flood of forged requests from burning CPU on signature
 //             checks and filling the outbox, not to throttle real traffic.
 //   ai        every /ai/* call: per signed-in user, since each call spends money with the AI provider.
+//   forms     public website forms (view + submit): per client IP, 20 per minute - enough for a real visitor,
+//             not for a script filling the CRM with junk leads.
 //
 // Limits are fixed one-minute windows, configurable: RATE_LIMIT_WEBHOOKS_PER_MINUTE (default 600) and
 // RATE_LIMIT_AI_PER_MINUTE (default 30 per user) and RATE_LIMIT_AUTH_PER_MINUTE (default 5 per IP); 0 or less disables
@@ -21,20 +23,24 @@ public static class RateLimitPolicies
     public const string Auth = "auth";
     public const string Webhooks = "webhooks";
     public const string Ai = "ai";
+    public const string Forms = "forms";
 
     public const int DefaultAuthPerMinute = 5;
     public const int DefaultWebhooksPerMinute = 600;
     public const int DefaultAiPerMinute = 30;
+    public const int DefaultFormsPerMinute = 20;
 
     public static void Configure(RateLimiterOptions options, IConfiguration configuration)
     {
         var authPerMinute = configuration.GetValue("RATE_LIMIT_AUTH_PER_MINUTE", DefaultAuthPerMinute);
         var webhooksPerMinute = configuration.GetValue("RATE_LIMIT_WEBHOOKS_PER_MINUTE", DefaultWebhooksPerMinute);
         var aiPerMinute = configuration.GetValue("RATE_LIMIT_AI_PER_MINUTE", DefaultAiPerMinute);
+        var formsPerMinute = configuration.GetValue("RATE_LIMIT_FORMS_PER_MINUTE", DefaultFormsPerMinute);
 
         options.AddPolicy(Auth, context => AuthPartition(context, authPerMinute));
         options.AddPolicy(Webhooks, context => WebhookPartition(context, webhooksPerMinute));
         options.AddPolicy(Ai, context => AiPartition(context, aiPerMinute));
+        options.AddPolicy(Forms, context => Window($"forms:{ClientIp(context)}", formsPerMinute));
 
         options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
         options.OnRejected = WriteRejectionAsync;

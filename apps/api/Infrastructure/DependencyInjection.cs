@@ -124,6 +124,7 @@ public static class DependencyInjection
         services.AddHostedService<WorkflowSchedulerHostedService>();
         services.AddHostedService<InstagramTokenRefreshHostedService>();
         services.AddHostedService<ProfileRefreshHostedService>();
+        services.AddHostedService<CampaignResumeHostedService>();
         services.AddHostedService<EmailSyncHostedService>();
         services.AddHostedService<StickerSeedHostedService>();
         services.AddHostedService<ConversationLinkRepairHostedService>();

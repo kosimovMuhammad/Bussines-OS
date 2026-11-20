@@ -81,6 +81,9 @@ public static class DependencyInjection
         services.AddSingleton(TimeProvider.System);
         services.AddScoped<AttendanceService>();
         services.AddScoped<SalesRatingService>();
+        services.AddScoped<CampaignsService>();
+        services.AddScoped<ICampaignSender, ChatCampaignSender>();
+        services.AddScoped<WebFormsService>();
         services.AddScoped<IWorkflowActionExecutor, WorkflowActionExecutor>();
         services.AddScoped<IWorkflowExecutionService, WorkflowExecutionService>();
         services.AddScoped<IWorkflowSchedulerService, WorkflowSchedulerService>();

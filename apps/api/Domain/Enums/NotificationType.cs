@@ -16,4 +16,6 @@ public enum NotificationType
     MissedCall,
     // Appended (never renumber): a call is ringing right now. Becomes MissedCall if nobody answers.
     IncomingCall,
+    // Appended: a visitor filled in a website form.
+    WebFormSubmitted,
 }

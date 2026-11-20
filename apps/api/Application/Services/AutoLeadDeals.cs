@@ -48,7 +48,7 @@ internal static class AutoLeadDeals
 
     // Next Sales user after the one who got the previous automatic lead (ordered by creation, wrapping
     // around), so new and removed users slot in without resetting the rotation. No Sales user: unassigned.
-    private static async Task<string?> NextOwnerAsync(IAppDbContext db, string companyId, CompanySettings settings, CancellationToken ct)
+    internal static async Task<string?> NextOwnerAsync(IAppDbContext db, string companyId, CompanySettings settings, CancellationToken ct)
     {
         var salesIds = await db.Users
             .Where(u => u.CompanyId == companyId && u.Role == Role.Sales && u.Status == UserStatus.Active)

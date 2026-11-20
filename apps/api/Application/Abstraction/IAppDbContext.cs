@@ -28,6 +28,9 @@ public interface IAppDbContext
     DbSet<Contact> Contacts { get; }
     DbSet<ClientCompany> ClientCompanies { get; }
     DbSet<WorkDay> WorkDays { get; }
+    DbSet<Campaign> Campaigns { get; }
+    DbSet<CampaignRecipient> CampaignRecipients { get; }
+    DbSet<WebForm> WebForms { get; }
     DbSet<Deal> Deals { get; }
     DbSet<InboundWebhookEvent> InboundWebhookEvents { get; }
     DbSet<Pipeline> Pipelines { get; }
