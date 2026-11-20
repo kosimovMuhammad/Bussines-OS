@@ -84,6 +84,7 @@ public static class DependencyInjection
         services.AddScoped<CampaignsService>();
         services.AddScoped<ICampaignSender, ChatCampaignSender>();
         services.AddScoped<WebFormsService>();
+        services.AddScoped<ClientAnalyticsService>();
         services.AddScoped<IWorkflowActionExecutor, WorkflowActionExecutor>();
         services.AddScoped<IWorkflowExecutionService, WorkflowExecutionService>();
         services.AddScoped<IWorkflowSchedulerService, WorkflowSchedulerService>();
