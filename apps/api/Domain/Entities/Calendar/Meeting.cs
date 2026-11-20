@@ -21,6 +21,9 @@ public class Meeting : ITenantScoped
     public User Organizer { get; set; } = null!;
     public List<string> AttendeeUserIds { get; set; } = new();
     public MeetingStatus Status { get; set; } = MeetingStatus.Scheduled;
+    // Set when a client booked it themselves through an online booking page.
+    public string? BookingPageId { get; set; }
+    public BookingPage? BookingPage { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 

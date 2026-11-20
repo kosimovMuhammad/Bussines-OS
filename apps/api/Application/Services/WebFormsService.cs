@@ -85,7 +85,7 @@ public class WebFormsService(IAppDbContext db, ICurrentTenantContext tenant, INo
         var companyName = form.AskCompany && !string.IsNullOrWhiteSpace(request.Company) ? request.Company.Trim() : null;
         var now = DateTime.UtcNow;
 
-        var contact = await FindContactAsync(companyId, phone, email, ct);
+        var contact = await FindContactAsync(db, companyId, phone, email, ct);
         var isNew = contact is null;
         if (contact is null)
         {
@@ -118,7 +118,7 @@ public class WebFormsService(IAppDbContext db, ICurrentTenantContext tenant, INo
             contact.Tags = [.. contact.Tags, form.Tag];
         }
 
-        var ownerId = form.OwnerId ?? contact.OwnerId ?? await RotateOwnerAsync(companyId, ct);
+        var ownerId = form.OwnerId ?? contact.OwnerId ?? await RotateOwnerAsync(db, companyId, ct);
         contact.OwnerId ??= ownerId;
         contact.UpdatedAt = now;
 
@@ -170,7 +170,8 @@ public class WebFormsService(IAppDbContext db, ICurrentTenantContext tenant, INo
 
     // ---- helpers ----
 
-    private async Task<Contact?> FindContactAsync(string companyId, string? phone, string? email, CancellationToken ct)
+    /// <summary>The company's contact with this email, else with a phone ending in the same nine digits.</summary>
+    internal static async Task<Contact?> FindContactAsync(IAppDbContext db, string companyId, string? phone, string? email, CancellationToken ct)
     {
         if (email is not null)
         {
@@ -200,7 +201,8 @@ public class WebFormsService(IAppDbContext db, ICurrentTenantContext tenant, INo
         return id is null ? null : await db.Contacts.FirstAsync(c => c.Id == id, ct);
     }
 
-    private async Task<string?> RotateOwnerAsync(string companyId, CancellationToken ct)
+    /// <summary>The next Sales user in turn (the rotation automatic leads use).</summary>
+    internal static async Task<string?> RotateOwnerAsync(IAppDbContext db, string companyId, CancellationToken ct)
     {
         var settings = await db.CompanySettings.FirstOrDefaultAsync(s => s.CompanyId == companyId, ct);
         if (settings is null)

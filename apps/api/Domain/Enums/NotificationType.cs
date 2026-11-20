@@ -18,4 +18,6 @@ public enum NotificationType
     IncomingCall,
     // Appended: a visitor filled in a website form.
     WebFormSubmitted,
+    // Appended: a client booked a time online.
+    BookingCreated,
 }

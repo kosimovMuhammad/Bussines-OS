@@ -36,5 +36,8 @@ public class MeetingConfiguration : IEntityTypeConfiguration<Meeting>
         builder.HasIndex(m => m.ContactId);
         builder.HasIndex(m => m.DealId);
         builder.HasIndex(m => m.OrganizerId);
+
+        builder.HasOne(m => m.BookingPage).WithMany().HasForeignKey(m => m.BookingPageId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasIndex(m => m.BookingPageId);
     }
 }

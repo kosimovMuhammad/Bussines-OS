@@ -49,3 +49,32 @@ public class WebFormConfiguration : IEntityTypeConfiguration<WebForm>
         builder.HasIndex(f => f.CompanyId);
     }
 }
+
+public class BookingPageConfiguration : IEntityTypeConfiguration<BookingPage>
+{
+    public void Configure(EntityTypeBuilder<BookingPage> builder)
+    {
+        builder.ToTable("booking_pages");
+        builder.HasOne(p => p.Company).WithMany().HasForeignKey(p => p.CompanyId).OnDelete(DeleteBehavior.Cascade);
+        builder.Property(p => p.Name).HasMaxLength(200);
+        builder.Property(p => p.PublicKey).HasMaxLength(40);
+        builder.Property(p => p.Title).HasMaxLength(200);
+        builder.Property(p => p.Description).HasMaxLength(1000);
+        builder.Property(p => p.Location).HasMaxLength(300);
+        builder.Property(p => p.Color).HasMaxLength(9);
+        builder.Property(p => p.Tag).HasMaxLength(50);
+        builder.HasIndex(p => p.PublicKey).IsUnique();
+        builder.HasIndex(p => p.CompanyId);
+    }
+}
+
+public class BookingServiceConfiguration : IEntityTypeConfiguration<BookingService>
+{
+    public void Configure(EntityTypeBuilder<BookingService> builder)
+    {
+        builder.ToTable("booking_services");
+        builder.HasOne(s => s.BookingPage).WithMany(p => p.Services).HasForeignKey(s => s.BookingPageId).OnDelete(DeleteBehavior.Cascade);
+        builder.Property(s => s.Name).HasMaxLength(200);
+        builder.Property(s => s.Price).HasPrecision(18, 2);
+    }
+}

@@ -115,3 +115,71 @@ public class PublicWebFormsController(WebFormsService forms, IValidator<WebFormS
         return Ok(await forms.SubmitAsync(key, request, ct));
     }
 }
+
+// Online booking pages (setup and the team's list of bookings). Clients use PublicBookingController.
+[ApiController]
+[Route("booking-pages")]
+[Authorize]
+[RequireModule(ModuleName.Calendar)]
+public class BookingPagesController(BookingsService bookings, ICurrentUserContext currentUser, IValidator<BookingPageInput> validator) : ControllerBase
+{
+    [HttpGet]
+    [ProducesResponseType<IReadOnlyList<BookingPageDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> List(CancellationToken ct) =>
+        Ok(await bookings.ListAsync(currentUser.CompanyId!, ct));
+
+    [HttpGet("{id}/bookings")]
+    [ProducesResponseType<IReadOnlyList<BookingDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Bookings(string id, CancellationToken ct) =>
+        Ok(await bookings.BookingsAsync(currentUser.CompanyId!, id, ct));
+
+    [HttpPost]
+    [ProducesResponseType<BookingPageDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Create(BookingPageInput input, CancellationToken ct)
+    {
+        await validator.ValidateAndThrowAppAsync(input, ct);
+        return Ok(await bookings.CreateAsync(currentUser.CompanyId!, currentUser.Role, input, ct));
+    }
+
+    [HttpPut("{id}")]
+    [ProducesResponseType<BookingPageDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Update(string id, BookingPageInput input, CancellationToken ct)
+    {
+        await validator.ValidateAndThrowAppAsync(input, ct);
+        return Ok(await bookings.UpdateAsync(currentUser.CompanyId!, currentUser.Role, id, input, ct));
+    }
+
+    [HttpDelete("{id}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Remove(string id, CancellationToken ct)
+    {
+        await bookings.RemoveAsync(currentUser.CompanyId!, currentUser.Role, id, ct);
+        return NoContent();
+    }
+}
+
+// The public side of online booking: no login, rate-limited per IP, addressed by the page's public key.
+[ApiController]
+[Route("public/booking")]
+[AllowAnonymous]
+[EnableRateLimiting(RateLimitPolicies.Forms)]
+public class PublicBookingController(BookingsService bookings, IValidator<BookRequest> validator) : ControllerBase
+{
+    [HttpGet("{key}")]
+    [ProducesResponseType<PublicBookingPageDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Get(string key, CancellationToken ct) =>
+        Ok(await bookings.GetPublicAsync(key, ct));
+
+    [HttpGet("{key}/slots")]
+    [ProducesResponseType<IReadOnlyList<BookingSlotDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Slots(string key, [FromQuery] string serviceId, [FromQuery] DateOnly date, [FromQuery] string? staffId, CancellationToken ct) =>
+        Ok(await bookings.SlotsAsync(key, serviceId, date, staffId, ct));
+
+    [HttpPost("{key}")]
+    [ProducesResponseType<BookingConfirmationDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Book(string key, BookRequest request, CancellationToken ct)
+    {
+        await validator.ValidateAndThrowAppAsync(request, ct);
+        return Ok(await bookings.BookAsync(key, request, ct));
+    }
+}

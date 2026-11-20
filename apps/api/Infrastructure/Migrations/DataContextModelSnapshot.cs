@@ -529,6 +529,144 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.ToTable("audit_logs", (string)null);
                 });
 
+            modelBuilder.Entity("BusinessOS.Domain.Entities.BookingPage", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Color")
+                        .IsRequired()
+                        .HasMaxLength(9)
+                        .HasColumnType("character varying(9)")
+                        .HasColumnName("color");
+
+                    b.Property<string>("CompanyId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("companyId");
+
+                    b.Property<bool>("CreateDeal")
+                        .HasColumnType("boolean")
+                        .HasColumnName("createDeal");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("createdAt");
+
+                    b.Property<TimeOnly?>("DayEnd")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("dayEnd");
+
+                    b.Property<TimeOnly?>("DayStart")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("dayStart");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("isActive");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("location");
+
+                    b.Property<int>("MaxDaysAhead")
+                        .HasColumnType("integer")
+                        .HasColumnName("maxDaysAhead");
+
+                    b.Property<int>("MinNoticeMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("minNoticeMinutes");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("PublicKey")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("publicKey");
+
+                    b.Property<int>("SlotMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("slotMinutes");
+
+                    b.PrimitiveCollection<List<string>>("StaffUserIds")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("staffUserIds");
+
+                    b.Property<string>("Tag")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("tag");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updatedAt");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId");
+
+                    b.HasIndex("PublicKey")
+                        .IsUnique();
+
+                    b.ToTable("booking_pages", (string)null);
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.BookingService", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .HasColumnName("id");
+
+                    b.Property<string>("BookingPageId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("bookingPageId");
+
+                    b.Property<int>("DurationMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("durationMinutes");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<decimal?>("Price")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("price");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sortOrder");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BookingPageId");
+
+                    b.ToTable("booking_services", (string)null);
+                });
+
             modelBuilder.Entity("BusinessOS.Domain.Entities.Branch", b =>
                 {
                     b.Property<string>("Id")
@@ -2570,6 +2708,10 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("text[]")
                         .HasColumnName("attendeeUserIds");
 
+                    b.Property<string>("BookingPageId")
+                        .HasColumnType("text")
+                        .HasColumnName("bookingPageId");
+
                     b.Property<string>("CompanyId")
                         .IsRequired()
                         .HasColumnType("text")
@@ -2642,6 +2784,8 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnName("updatedAt");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("BookingPageId");
 
                     b.HasIndex("CompanyId");
 
@@ -5491,6 +5635,28 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("BusinessOS.Domain.Entities.BookingPage", b =>
+                {
+                    b.HasOne("BusinessOS.Domain.Entities.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Company");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.BookingService", b =>
+                {
+                    b.HasOne("BusinessOS.Domain.Entities.BookingPage", "BookingPage")
+                        .WithMany("Services")
+                        .HasForeignKey("BookingPageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("BookingPage");
+                });
+
             modelBuilder.Entity("BusinessOS.Domain.Entities.Branch", b =>
                 {
                     b.HasOne("BusinessOS.Domain.Entities.Company", "Company")
@@ -6159,6 +6325,11 @@ namespace BusinessOS.Infrastructure.Migrations
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.Meeting", b =>
                 {
+                    b.HasOne("BusinessOS.Domain.Entities.BookingPage", "BookingPage")
+                        .WithMany()
+                        .HasForeignKey("BookingPageId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("BusinessOS.Domain.Entities.Company", "Company")
                         .WithMany("Meetings")
                         .HasForeignKey("CompanyId")
@@ -6180,6 +6351,8 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasForeignKey("OrganizerId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+
+                    b.Navigation("BookingPage");
 
                     b.Navigation("Company");
 
@@ -7007,6 +7180,11 @@ namespace BusinessOS.Infrastructure.Migrations
             modelBuilder.Entity("BusinessOS.Domain.Entities.AiAssistantConversation", b =>
                 {
                     b.Navigation("Messages");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.BookingPage", b =>
+                {
+                    b.Navigation("Services");
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.Campaign", b =>

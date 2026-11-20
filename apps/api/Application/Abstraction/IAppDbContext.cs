@@ -31,6 +31,8 @@ public interface IAppDbContext
     DbSet<Campaign> Campaigns { get; }
     DbSet<CampaignRecipient> CampaignRecipients { get; }
     DbSet<WebForm> WebForms { get; }
+    DbSet<BookingPage> BookingPages { get; }
+    DbSet<BookingService> BookingServices { get; }
     DbSet<Deal> Deals { get; }
     DbSet<InboundWebhookEvent> InboundWebhookEvents { get; }
     DbSet<Pipeline> Pipelines { get; }
