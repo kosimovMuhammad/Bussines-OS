@@ -2,6 +2,7 @@ using BusinessOS.Application.Abstraction;
 using BusinessOS.Application.Configurations.Exceptions;
 using BusinessOS.Application.ViewModels;
 using BusinessOS.Application.ViewModels.Invoicing;
+using BusinessOS.Application.ViewModels.Sales;
 using BusinessOS.Domain.Entities;
 using BusinessOS.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
@@ -35,6 +36,7 @@ public class InvoicingService(IAppDbContext db, INotificationService notificatio
     public async Task<InvoiceDetailDto> GetAsync(string companyId, string id, CancellationToken cancellationToken = default)
     {
         var invoice = await db.Invoices.Include(i => i.Contact).Include(i => i.Payments)
+            .Include(i => i.Items).ThenInclude(l => l.Product)
             .SingleOrDefaultAsync(i => i.Id == id, cancellationToken)
             ?? throw new NotFoundException("Invoice not found");
 
@@ -44,7 +46,13 @@ public class InvoicingService(IAppDbContext db, INotificationService notificatio
             invoice.Currency, invoice.Status.ToString(), invoice.IssueDate, invoice.DueDate, invoice.Notes,
             invoice.CreatedAt, invoice.UpdatedAt, invoice.Payments.Select(ToPaymentDto).ToList(),
             new InvoiceContactSummaryDto(invoice.Contact.Id, invoice.Contact.FirstName, invoice.Contact.LastName),
-            invoice.RowVersion.ToString());
+            invoice.RowVersion.ToString(),
+            invoice.Items.OrderBy(l => l.SortOrder).Select(LineItems.ToDto).ToList(),
+            LineItems.Totals(invoice.Items),
+            invoice.ShippedAt,
+            invoice.ShippedFromBranchId,
+            invoice.ShippedFromBranchId is null ? null
+                : await db.Branches.Where(b => b.Id == invoice.ShippedFromBranchId).Select(b => b.Name).FirstOrDefaultAsync(cancellationToken));
     }
 
     public async Task<InvoiceDto> CreateAsync(string companyId, CreateInvoiceRequest request, CancellationToken cancellationToken = default)
@@ -68,6 +76,53 @@ public class InvoicingService(IAppDbContext db, INotificationService notificatio
             DueDate = request.DueDate,
             Notes = request.Notes,
         };
+
+        if (request.Items is { Count: > 0 })
+        {
+            var items = await LineItems.BuildAsync<InvoiceLineItem>(db, companyId, request.Items, cancellationToken);
+            foreach (var item in items) invoice.Items.Add(item);
+            invoice.Amount = LineItems.Totals(items).Total;
+        }
+
+        return await InsertAsync(companyId, invoice, contact, cancellationToken);
+    }
+
+    /// <summary>
+    /// An invoice for a deal's client with a copy of the deal's goods (so editing the deal later does not change
+    /// an invoice already sent). A deal without goods gets one row for its whole value.
+    /// </summary>
+    public async Task<InvoiceDto> CreateFromDealAsync(string companyId, string dealId, CreateInvoiceFromDealRequest request, CancellationToken cancellationToken = default)
+    {
+        var deal = await db.Deals.Include(d => d.Contact).Include(d => d.ProductRows).ThenInclude(r => r.Product)
+            .SingleOrDefaultAsync(d => d.Id == dealId, cancellationToken)
+            ?? throw new NotFoundException("Deal not found");
+
+        var invoice = new Invoice
+        {
+            CompanyId = companyId,
+            DealId = deal.Id,
+            ContactId = deal.ContactId,
+            Currency = deal.Currency,
+            DueDate = request.DueDate ?? DateTime.UtcNow.Date.AddDays(7),
+            Notes = request.Notes,
+        };
+
+        if (deal.ProductRows.Count > 0)
+        {
+            foreach (var row in deal.ProductRows.OrderBy(r => r.SortOrder)) invoice.Items.Add(LineItems.CopyTo<InvoiceLineItem>(row));
+        }
+        else
+        {
+            if (deal.Value <= 0) throw new CodedAppException("deal_has_no_value", "The deal has no goods and no value to invoice");
+            invoice.Items.Add(new InvoiceLineItem { Name = deal.Title, Quantity = 1, UnitPrice = deal.Value });
+        }
+        invoice.Amount = LineItems.Totals(invoice.Items).Total;
+
+        return await InsertAsync(companyId, invoice, deal.Contact, cancellationToken);
+    }
+
+    private async Task<InvoiceDto> InsertAsync(string companyId, Invoice invoice, Contact contact, CancellationToken cancellationToken)
+    {
 
         const int maxAttempts = 10;
         for (var attempt = 0; attempt < maxAttempts; attempt++)
@@ -111,7 +166,19 @@ public class InvoicingService(IAppDbContext db, INotificationService notificatio
             invoice.Contact = contact;
         }
 
-        if (request.Amount is not null) invoice.Amount = request.Amount.Value;
+        // loaded either way: an invoice with rows keeps its amount equal to their total
+        var existing = await db.InvoiceLineItems.Include(l => l.Product).Where(l => l.InvoiceId == invoice.Id).ToListAsync(cancellationToken);
+        invoice.Items = existing;
+        if (request.Items is not null)
+        {
+            db.InvoiceLineItems.RemoveRange(invoice.Items);
+            invoice.Items.Clear();
+            var items = await LineItems.BuildAsync<InvoiceLineItem>(db, companyId, request.Items, cancellationToken);
+            foreach (var item in items) invoice.Items.Add(item);
+        }
+
+        if (invoice.Items.Count > 0) invoice.Amount = LineItems.Totals(invoice.Items).Total;
+        else if (request.Amount is not null) invoice.Amount = request.Amount.Value;
         if (request.Currency is not null) invoice.Currency = request.Currency;
         if (request.DueDate is not null) invoice.DueDate = request.DueDate.Value;
         if (request.Notes is not null) invoice.Notes = request.Notes;

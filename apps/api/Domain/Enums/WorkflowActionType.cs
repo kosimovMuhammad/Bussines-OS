@@ -8,4 +8,7 @@ public enum WorkflowActionType
     CreateTask,
     UpdateField,
     AssignOwner,
+
+    // Repeat sale: opens a new deal for the same client (Deal records only).
+    CreateDeal,
 }

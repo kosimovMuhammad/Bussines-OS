@@ -22,6 +22,8 @@ public class DataContext(DbContextOptions<DataContext> options, ICurrentTenantCo
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<ApiKey> ApiKeys => Set<ApiKey>();
     public DbSet<Contact> Contacts => Set<Contact>();
+    public DbSet<ClientCompany> ClientCompanies => Set<ClientCompany>();
+    public DbSet<WorkDay> WorkDays => Set<WorkDay>();
     public DbSet<Deal> Deals => Set<Deal>();
     public DbSet<InboundWebhookEvent> InboundWebhookEvents => Set<InboundWebhookEvent>();
     public DbSet<Pipeline> Pipelines => Set<Pipeline>();
@@ -93,6 +95,8 @@ public class DataContext(DbContextOptions<DataContext> options, ICurrentTenantCo
     public DbSet<InventoryMovement> InventoryMovements => Set<InventoryMovement>();
     public DbSet<PurchaseOrder> PurchaseOrders => Set<PurchaseOrder>();
     public DbSet<PurchaseOrderLineItem> PurchaseOrderLineItems => Set<PurchaseOrderLineItem>();
+    public DbSet<DealProductRow> DealProductRows => Set<DealProductRow>();
+    public DbSet<InvoiceLineItem> InvoiceLineItems => Set<InvoiceLineItem>();
     public DbSet<Expense> Expenses => Set<Expense>();
     public DbSet<Contract> Contracts => Set<Contract>();
     public DbSet<Template> Templates => Set<Template>();

@@ -76,7 +76,7 @@ public class ContactsService(IAppDbContext db, INotificationService notification
                 .OrderByDescending(cm => cm.Timestamp)
                 .Select(ToCommunicationSummary)
                 .ToList(),
-            contact.IsArchived, contact.BranchId, contact.Branch?.Name, contact.RowVersion.ToString());
+            contact.IsArchived, contact.BranchId, contact.Branch?.Name, contact.RowVersion.ToString(), contact.ClientCompanyId);
     }
 
     public Task<IReadOnlyList<TimelineEventDto>> GetTimelineAsync(string companyId, string id, CancellationToken cancellationToken = default) =>
@@ -105,6 +105,7 @@ public class ContactsService(IAppDbContext db, INotificationService notification
             // coming from the caller.
             BranchId = callerRole == Role.Owner ? request.BranchId : callerBranchId,
         };
+        await ClientCompaniesService.MatchAsync(db, contact, cancellationToken);
 
         db.Contacts.Add(contact);
         await db.SaveChangesAsync(cancellationToken);
@@ -145,7 +146,11 @@ public class ContactsService(IAppDbContext db, INotificationService notification
         if (request.Email is not null) contact.Email = request.Email;
         if (request.Phone is not null) contact.Phone = PhoneUtil.Normalize(request.Phone);
         if (request.Position is not null) contact.Position = request.Position;
-        if (request.CompanyName is not null) contact.CompanyName = request.CompanyName;
+        if (request.CompanyName is not null)
+        {
+            contact.CompanyName = request.CompanyName;
+            await ClientCompaniesService.MatchAsync(db, contact, cancellationToken);
+        }
         if (request.Notes is not null) contact.Notes = request.Notes;
         if (request.OwnerId is not null) contact.OwnerId = request.OwnerId;
         if (request.Tags is not null) contact.Tags = request.Tags;
@@ -200,7 +205,7 @@ public class ContactsService(IAppDbContext db, INotificationService notification
 
     private static ContactDto ToDto(Contact c) => new(
         c.Id, c.CompanyId, c.FirstName, c.LastName, c.Email, c.Phone, c.Position, c.CompanyName, c.Notes,
-        c.OwnerId, c.Owner?.Name, c.Tags, c.CreatedAt, c.UpdatedAt, c.IsArchived, c.BranchId, c.Branch?.Name, c.RowVersion.ToString());
+        c.OwnerId, c.Owner?.Name, c.Tags, c.CreatedAt, c.UpdatedAt, c.IsArchived, c.BranchId, c.Branch?.Name, c.RowVersion.ToString(), c.ClientCompanyId);
 
     public async Task<BulkOperationResult> BulkUpdateAsync(string companyId, IReadOnlyList<string> ids, UpdateContactRequest patch, Role callerRole, IReadOnlyDictionary<string, string>? rowVersions = null, CancellationToken cancellationToken = default)
     {
@@ -312,6 +317,7 @@ public class ContactsService(IAppDbContext db, INotificationService notification
                 Notes = row.Length > 6 ? EmptyToNull(row[6]) : null,
             };
 
+            await ClientCompaniesService.MatchAsync(db, contact, cancellationToken);
             db.Contacts.Add(contact);
             if (!string.IsNullOrWhiteSpace(email))
             {

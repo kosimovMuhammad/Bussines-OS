@@ -121,3 +121,27 @@ public class BranchConfiguration : IEntityTypeConfiguration<Branch>
             .HasFilter("\"isHeadquarters\" = true");
     }
 }
+
+public class WorkDayConfiguration : IEntityTypeConfiguration<WorkDay>
+{
+    public void Configure(EntityTypeBuilder<WorkDay> builder)
+    {
+        builder.ToTable("work_days");
+
+        builder.HasOne(w => w.Company)
+            .WithMany()
+            .HasForeignKey(w => w.CompanyId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne(w => w.User)
+            .WithMany()
+            .HasForeignKey(w => w.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Property(w => w.Report).HasMaxLength(2000);
+
+        // One day per person per calendar day; the team report reads by company + date range.
+        builder.HasIndex(w => new { w.UserId, w.Date }).IsUnique();
+        builder.HasIndex(w => new { w.CompanyId, w.Date });
+    }
+}

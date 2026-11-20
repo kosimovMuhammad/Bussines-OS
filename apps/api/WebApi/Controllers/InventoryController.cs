@@ -20,7 +20,8 @@ public class InventoryController(
     ICurrentUserContext currentUser,
     IValidator<CreateInventoryRequest> createValidator,
     IValidator<UpdateInventoryRequest> updateValidator,
-    IValidator<StockMovementRequest> stockMovementValidator) : ControllerBase
+    IValidator<StockMovementRequest> stockMovementValidator,
+    IValidator<TransferStockRequest> transferValidator) : ControllerBase
 {
     [HttpGet]
     [ProducesResponseType<PagedResult<InventoryDto>>(StatusCodes.Status200OK)]
@@ -63,6 +64,15 @@ public class InventoryController(
     {
         await stockMovementValidator.ValidateAndThrowAppAsync(request, ct);
         return Ok(await inventoryService.StockInAsync(currentUser.CompanyId!, currentUser.UserId, request, ct));
+    }
+
+    [HttpPost("transfer")]
+    [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType<InventoryDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Transfer(TransferStockRequest request, CancellationToken ct)
+    {
+        await transferValidator.ValidateAndThrowAppAsync(request, ct);
+        return Ok(await inventoryService.TransferAsync(currentUser.CompanyId!, currentUser.UserId, request, ct));
     }
 
     [HttpPost("stock-out")]

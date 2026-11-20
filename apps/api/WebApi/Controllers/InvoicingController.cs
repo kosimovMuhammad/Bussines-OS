@@ -8,6 +8,7 @@ using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using BusinessOS.Application.ViewModels;
+using BusinessOS.Application.ViewModels.Sales;
 
 namespace BusinessOS.WebApi.Controllers;
 
@@ -22,7 +23,8 @@ public class InvoicingController(
     IValidator<UpdateInvoiceRequest> updateValidator,
     IValidator<UpdateInvoiceStatusRequest> updateStatusValidator,
     IValidator<CreatePaymentRequest> createPaymentValidator,
-    DashboardHomeService dashboardHome) : ControllerBase
+    DashboardHomeService dashboardHome,
+    InvoiceShippingService shipping) : ControllerBase
 {
     // Payment reminder to the client (e-mail through the connected mailbox, otherwise WhatsApp).
     [HttpPost("{id}/remind")]
@@ -76,6 +78,19 @@ public class InvoicingController(
     [ProducesResponseType<IReadOnlyList<PaymentDto>>(StatusCodes.Status200OK)]
     public async Task<IActionResult> ListPayments(string id, CancellationToken ct) =>
         Ok(await invoicingService.ListPaymentsAsync(currentUser.CompanyId!, id, ct));
+
+    // Invoice for a deal's client with a copy of the deal's goods (or one row for the deal value).
+    [HttpPost("from-deal/{dealId}")]
+    [ProducesResponseType<InvoiceDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> CreateFromDeal(string dealId, CreateInvoiceFromDealRequest request, CancellationToken ct) =>
+        Ok(await invoicingService.CreateFromDealAsync(currentUser.CompanyId!, dealId, request, ct));
+
+    // The invoice's catalogue goods leave the chosen warehouse (stock-out "sale"), once.
+    [HttpPost("{id}/ship")]
+    [RequireAction(PermissionAction.Update)]
+    [ProducesResponseType<ShipInvoiceResultDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Ship(string id, ShipInvoiceRequest request, CancellationToken ct) =>
+        Ok(await shipping.ShipAsync(currentUser.CompanyId!, currentUser.UserId, id, request, ct));
 
     [HttpPost("{id}/payments")]
     [ProducesResponseType<PaymentDto>(StatusCodes.Status200OK)]

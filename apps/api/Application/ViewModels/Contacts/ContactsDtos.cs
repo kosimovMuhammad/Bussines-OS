@@ -50,7 +50,8 @@ public record ContactDto(
     bool IsArchived = false,
     string? BranchId = null,
     string? BranchName = null,
-    string? RowVersion = null);
+    string? RowVersion = null,
+    string? ClientCompanyId = null);
 
 // RowVersions: optional id -> rowVersion the client last saw; stale ones fail with "record_modified", the rest are updated.
 public record BulkUpdateContactsRequest(List<string> Ids, UpdateContactRequest Patch, Dictionary<string, string>? RowVersions = null);
@@ -89,8 +90,9 @@ public record ContactDetailDto(
     bool IsArchived = false,
     string? BranchId = null,
     string? BranchName = null,
-    string? RowVersion = null)
-    : ContactDto(Id, CompanyId, FirstName, LastName, Email, Phone, Position, CompanyName, Notes, OwnerId, OwnerName, Tags, CreatedAt, UpdatedAt, IsArchived, BranchId, BranchName, RowVersion);
+    string? RowVersion = null,
+    string? ClientCompanyId = null)
+    : ContactDto(Id, CompanyId, FirstName, LastName, Email, Phone, Position, CompanyName, Notes, OwnerId, OwnerName, Tags, CreatedAt, UpdatedAt, IsArchived, BranchId, BranchName, RowVersion, ClientCompanyId);
 
 public static class PhoneUtil
 {

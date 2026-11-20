@@ -21,6 +21,7 @@ public class WorkflowsController(
     IValidator<CreateWorkflowRequest> createValidator,
     IValidator<UpdateWorkflowRequest> updateValidator,
     WorkflowInsightsService insights,
+    StageRobotsService stageRobots,
     IValidator<WorkflowAiDraftRequest> aiDraftValidator) : ControllerBase
 {
     // The automation page in one call: headline numbers + every workflow with its run stats.
@@ -43,6 +44,12 @@ public class WorkflowsController(
         await aiDraftValidator.ValidateAndThrowAppAsync(request, ct);
         return Ok(await insights.DraftAsync(currentUser.CompanyId!, request, ct));
     }
+
+    // Stage robots of one pipeline: workflows that run when a deal enters one of its stages.
+    [HttpGet("stage-robots")]
+    [ProducesResponseType<IReadOnlyList<StageRobotDto>>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> StageRobots([FromQuery] string pipelineId, CancellationToken ct) =>
+        Ok(await stageRobots.ListAsync(currentUser.CompanyId!, pipelineId, ct));
 
     [HttpGet]
     [ProducesResponseType<IReadOnlyList<WorkflowDto>>(StatusCodes.Status200OK)]

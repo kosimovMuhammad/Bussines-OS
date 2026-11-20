@@ -58,3 +58,41 @@ public class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.HasIndex(p => p.CompanyId);
     }
 }
+
+public class InvoiceLineItemConfiguration : IEntityTypeConfiguration<InvoiceLineItem>
+{
+    public void Configure(EntityTypeBuilder<InvoiceLineItem> builder)
+    {
+        builder.ToTable("invoice_line_items");
+        builder.HasOne(l => l.Invoice).WithMany(i => i.Items).HasForeignKey(l => l.InvoiceId).OnDelete(DeleteBehavior.Cascade);
+        // SetNull: archiving/deleting a catalogue product keeps the sold row with its copied name and price
+        builder.HasOne(l => l.Product).WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.SetNull);
+        LineItemColumns.Apply(builder);
+        builder.HasIndex(l => l.InvoiceId);
+    }
+}
+
+public class DealProductRowConfiguration : IEntityTypeConfiguration<DealProductRow>
+{
+    public void Configure(EntityTypeBuilder<DealProductRow> builder)
+    {
+        builder.ToTable("deal_product_rows");
+        builder.HasOne(l => l.Deal).WithMany(d => d.ProductRows).HasForeignKey(l => l.DealId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne(l => l.Product).WithMany().HasForeignKey(l => l.ProductId).OnDelete(DeleteBehavior.SetNull);
+        LineItemColumns.Apply(builder);
+        builder.HasIndex(l => l.DealId);
+    }
+}
+
+internal static class LineItemColumns
+{
+    public static void Apply<T>(EntityTypeBuilder<T> builder) where T : LineItemBase
+    {
+        builder.Property(l => l.Name).HasMaxLength(300);
+        builder.Property(l => l.Unit).HasMaxLength(20);
+        builder.Property(l => l.Quantity).HasColumnType("numeric");
+        builder.Property(l => l.UnitPrice).HasColumnType("numeric");
+        builder.Property(l => l.DiscountPercent).HasColumnType("numeric");
+        builder.Property(l => l.TaxPercent).HasColumnType("numeric");
+    }
+}

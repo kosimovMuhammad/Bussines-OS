@@ -757,6 +757,84 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.ToTable("categories", (string)null);
                 });
 
+            modelBuilder.Entity("BusinessOS.Domain.Entities.ClientCompany", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("address");
+
+                    b.Property<string>("CompanyId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("companyId");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("createdAt");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("email");
+
+                    b.Property<string>("Industry")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("industry");
+
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("boolean")
+                        .HasColumnName("isArchived");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NormalizedName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("normalizedName");
+
+                    b.Property<string>("Notes")
+                        .HasColumnType("text")
+                        .HasColumnName("notes");
+
+                    b.Property<string>("OwnerId")
+                        .HasColumnType("text")
+                        .HasColumnName("ownerId");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("phone");
+
+                    b.Property<string>("TaxId")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("taxId");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updatedAt");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("OwnerId");
+
+                    b.HasIndex("CompanyId", "NormalizedName")
+                        .IsUnique();
+
+                    b.ToTable("client_companies", (string)null);
+                });
+
             modelBuilder.Entity("BusinessOS.Domain.Entities.Communication", b =>
                 {
                     b.Property<string>("Id")
@@ -1016,6 +1094,10 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("text")
                         .HasColumnName("currency");
 
+                    b.Property<int>("LateGraceMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("lateGraceMinutes");
+
                     b.Property<string>("Locale")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1058,6 +1140,18 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updatedAt");
 
+                    b.Property<int>("WorkDaysMask")
+                        .HasColumnType("integer")
+                        .HasColumnName("workDaysMask");
+
+                    b.Property<TimeOnly>("WorkEnd")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("workEnd");
+
+                    b.Property<TimeOnly>("WorkStart")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("workStart");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CompanyId")
@@ -1075,6 +1169,10 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.Property<string>("BranchId")
                         .HasColumnType("text")
                         .HasColumnName("branchId");
+
+                    b.Property<string>("ClientCompanyId")
+                        .HasColumnType("text")
+                        .HasColumnName("clientCompanyId");
 
                     b.Property<string>("CompanyId")
                         .IsRequired()
@@ -1143,6 +1241,8 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("BranchId");
+
+                    b.HasIndex("ClientCompanyId");
 
                     b.HasIndex("CompanyId");
 
@@ -1482,6 +1582,61 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.HasIndex("StageId");
 
                     b.ToTable("deals", (string)null);
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.DealProductRow", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .HasColumnName("id");
+
+                    b.Property<string>("DealId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("dealId");
+
+                    b.Property<decimal>("DiscountPercent")
+                        .HasColumnType("numeric")
+                        .HasColumnName("discountPercent");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("ProductId")
+                        .HasColumnType("text")
+                        .HasColumnName("productId");
+
+                    b.Property<decimal>("Quantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("quantity");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sortOrder");
+
+                    b.Property<decimal>("TaxPercent")
+                        .HasColumnType("numeric")
+                        .HasColumnName("taxPercent");
+
+                    b.Property<string>("Unit")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("unit");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasColumnType("numeric")
+                        .HasColumnName("unitPrice");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DealId");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable("deal_product_rows", (string)null);
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.DealStageHistory", b =>
@@ -2141,6 +2296,14 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("rowVersion");
 
+                    b.Property<DateTime?>("ShippedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("shippedAt");
+
+                    b.Property<string>("ShippedFromBranchId")
+                        .HasColumnType("text")
+                        .HasColumnName("shippedFromBranchId");
+
                     b.Property<int>("Status")
                         .HasColumnType("integer")
                         .HasColumnName("status");
@@ -2163,6 +2326,61 @@ namespace BusinessOS.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("invoices", (string)null);
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.InvoiceLineItem", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("DiscountPercent")
+                        .HasColumnType("numeric")
+                        .HasColumnName("discountPercent");
+
+                    b.Property<string>("InvoiceId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("invoiceId");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("ProductId")
+                        .HasColumnType("text")
+                        .HasColumnName("productId");
+
+                    b.Property<decimal>("Quantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("quantity");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sortOrder");
+
+                    b.Property<decimal>("TaxPercent")
+                        .HasColumnType("numeric")
+                        .HasColumnName("taxPercent");
+
+                    b.Property<string>("Unit")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("unit");
+
+                    b.Property<decimal>("UnitPrice")
+                        .HasColumnType("numeric")
+                        .HasColumnName("unitPrice");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("InvoiceId");
+
+                    b.HasIndex("ProductId");
+
+                    b.ToTable("invoice_line_items", (string)null);
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.LoginHistory", b =>
@@ -4477,6 +4695,97 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.ToTable("whatsapp_accounts", (string)null);
                 });
 
+            modelBuilder.Entity("BusinessOS.Domain.Entities.WorkDay", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("text")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("AutoClosed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("autoClosed");
+
+                    b.Property<string>("BranchId")
+                        .HasColumnType("text")
+                        .HasColumnName("branchId");
+
+                    b.Property<int>("BreakMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("breakMinutes");
+
+                    b.Property<string>("CompanyId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("companyId");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("createdAt");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<double?>("EndLatitude")
+                        .HasColumnType("double precision")
+                        .HasColumnName("endLatitude");
+
+                    b.Property<double?>("EndLongitude")
+                        .HasColumnType("double precision")
+                        .HasColumnName("endLongitude");
+
+                    b.Property<DateTime?>("EndedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("endedAt");
+
+                    b.Property<int>("LateMinutes")
+                        .HasColumnType("integer")
+                        .HasColumnName("lateMinutes");
+
+                    b.Property<DateTime?>("PausedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pausedAt");
+
+                    b.Property<string>("Report")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("report");
+
+                    b.Property<double?>("StartAccuracy")
+                        .HasColumnType("double precision")
+                        .HasColumnName("startAccuracy");
+
+                    b.Property<double?>("StartLatitude")
+                        .HasColumnType("double precision")
+                        .HasColumnName("startLatitude");
+
+                    b.Property<double?>("StartLongitude")
+                        .HasColumnType("double precision")
+                        .HasColumnName("startLongitude");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("startedAt");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updatedAt");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("userId");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "Date");
+
+                    b.HasIndex("UserId", "Date")
+                        .IsUnique();
+
+                    b.ToTable("work_days", (string)null);
+                });
+
             modelBuilder.Entity("BusinessOS.Domain.Entities.Workflow", b =>
                 {
                     b.Property<string>("Id")
@@ -5011,6 +5320,24 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.Navigation("ParentCategory");
                 });
 
+            modelBuilder.Entity("BusinessOS.Domain.Entities.ClientCompany", b =>
+                {
+                    b.HasOne("BusinessOS.Domain.Entities.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BusinessOS.Domain.Entities.User", "Owner")
+                        .WithMany()
+                        .HasForeignKey("OwnerId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Company");
+
+                    b.Navigation("Owner");
+                });
+
             modelBuilder.Entity("BusinessOS.Domain.Entities.Communication", b =>
                 {
                     b.HasOne("BusinessOS.Domain.Entities.Company", "Company")
@@ -5098,6 +5425,11 @@ namespace BusinessOS.Infrastructure.Migrations
                         .HasForeignKey("BranchId")
                         .OnDelete(DeleteBehavior.SetNull);
 
+                    b.HasOne("BusinessOS.Domain.Entities.ClientCompany", "ClientCompany")
+                        .WithMany("Contacts")
+                        .HasForeignKey("ClientCompanyId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("BusinessOS.Domain.Entities.Company", "Company")
                         .WithMany("Contacts")
                         .HasForeignKey("CompanyId")
@@ -5110,6 +5442,8 @@ namespace BusinessOS.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.Navigation("Branch");
+
+                    b.Navigation("ClientCompany");
 
                     b.Navigation("Company");
 
@@ -5237,6 +5571,24 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.Navigation("Pipeline");
 
                     b.Navigation("PipelineStage");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.DealProductRow", b =>
+                {
+                    b.HasOne("BusinessOS.Domain.Entities.Deal", "Deal")
+                        .WithMany("ProductRows")
+                        .HasForeignKey("DealId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BusinessOS.Domain.Entities.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Deal");
+
+                    b.Navigation("Product");
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.DealStageHistory", b =>
@@ -5494,6 +5846,24 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.Navigation("Contact");
 
                     b.Navigation("Deal");
+                });
+
+            modelBuilder.Entity("BusinessOS.Domain.Entities.InvoiceLineItem", b =>
+                {
+                    b.HasOne("BusinessOS.Domain.Entities.Invoice", "Invoice")
+                        .WithMany("Items")
+                        .HasForeignKey("InvoiceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BusinessOS.Domain.Entities.Product", "Product")
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Invoice");
+
+                    b.Navigation("Product");
                 });
 
             modelBuilder.Entity("BusinessOS.Domain.Entities.LoginHistory", b =>
@@ -6215,6 +6585,25 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.Navigation("Company");
                 });
 
+            modelBuilder.Entity("BusinessOS.Domain.Entities.WorkDay", b =>
+                {
+                    b.HasOne("BusinessOS.Domain.Entities.Company", "Company")
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("BusinessOS.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Company");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("BusinessOS.Domain.Entities.Workflow", b =>
                 {
                     b.HasOne("BusinessOS.Domain.Entities.Company", "Company")
@@ -6342,6 +6731,11 @@ namespace BusinessOS.Infrastructure.Migrations
                     b.Navigation("SubCategories");
                 });
 
+            modelBuilder.Entity("BusinessOS.Domain.Entities.ClientCompany", b =>
+                {
+                    b.Navigation("Contacts");
+                });
+
             modelBuilder.Entity("BusinessOS.Domain.Entities.Communication", b =>
                 {
                     b.Navigation("AiSummary");
@@ -6436,6 +6830,8 @@ namespace BusinessOS.Infrastructure.Migrations
 
                     b.Navigation("Meetings");
 
+                    b.Navigation("ProductRows");
+
                     b.Navigation("StageHistory");
 
                     b.Navigation("Tasks");
@@ -6459,6 +6855,8 @@ namespace BusinessOS.Infrastructure.Migrations
             modelBuilder.Entity("BusinessOS.Domain.Entities.Invoice", b =>
                 {
                     b.Navigation("Files");
+
+                    b.Navigation("Items");
 
                     b.Navigation("Payments");
                 });

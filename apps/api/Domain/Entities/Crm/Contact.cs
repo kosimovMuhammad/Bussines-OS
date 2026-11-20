@@ -19,6 +19,9 @@ public class Contact : IActivityLoggable, IArchivable, IBranchScoped, IVersioned
     public string? Phone { get; set; }
     public string? Position { get; set; }
     public string? CompanyName { get; set; }
+    /// <summary>The client organisation this person works for (set when CompanyName matches one, or linked by hand).</summary>
+    public string? ClientCompanyId { get; set; }
+    public ClientCompany? ClientCompany { get; set; }
     public string? Notes { get; set; }
     public NameSource NameSource { get; set; } = NameSource.Manual;
     public string? OwnerId { get; set; }

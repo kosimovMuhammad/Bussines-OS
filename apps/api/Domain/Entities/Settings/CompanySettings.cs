@@ -25,6 +25,13 @@ public class CompanySettings : ITenantScoped
     public bool AutoCreateLeadDeals { get; set; }
     public string? AutoLeadLastOwnerId { get; set; }
 
+    // Work schedule for attendance: start/end in the company time zone, working weekdays as a mask
+    // (Monday = 1, Tuesday = 2, ... Sunday = 64) and how many minutes after the start still count as on time.
+    public TimeOnly WorkStart { get; set; } = new(9, 0);
+    public TimeOnly WorkEnd { get; set; } = new(18, 0);
+    public int WorkDaysMask { get; set; } = 31;
+    public int LateGraceMinutes { get; set; } = 10;
+
     public string? LogoUrl { get; set; }
     public string PrimaryColor { get; set; } = "#2563EB";
 

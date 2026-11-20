@@ -62,6 +62,9 @@ public static class DependencyInjection
         services.AddScoped<IAiUsageService, AiUsageService>();
         services.AddScoped<IAnalyticsService, AnalyticsService>();
         services.AddScoped<DashboardHomeService>();
+        services.AddScoped<DealProductsService>();
+        services.AddScoped<InvoiceShippingService>();
+        services.AddScoped<ClientCompaniesService>();
         services.AddScoped<IOrganizationService, OrganizationService>();
         services.AddScoped<IRoleSeedingService, RoleSeedingService>();
         services.AddScoped<IRolesService, RolesService>();
@@ -74,6 +77,10 @@ public static class DependencyInjection
         services.AddScoped<IApiKeysService, ApiKeysService>();
         services.AddScoped<IWorkflowService, WorkflowService>();
         services.AddScoped<WorkflowInsightsService>();
+        services.AddScoped<StageRobotsService>();
+        services.AddSingleton(TimeProvider.System);
+        services.AddScoped<AttendanceService>();
+        services.AddScoped<SalesRatingService>();
         services.AddScoped<IWorkflowActionExecutor, WorkflowActionExecutor>();
         services.AddScoped<IWorkflowExecutionService, WorkflowExecutionService>();
         services.AddScoped<IWorkflowSchedulerService, WorkflowSchedulerService>();

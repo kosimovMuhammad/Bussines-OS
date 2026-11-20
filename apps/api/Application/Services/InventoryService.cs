@@ -3,6 +3,7 @@ using BusinessOS.Application.Configurations.Exceptions;
 using BusinessOS.Application.ViewModels;
 using BusinessOS.Application.ViewModels.Inventory;
 using BusinessOS.Domain.Entities;
+using BusinessOS.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace BusinessOS.Application.Services;
@@ -131,6 +132,22 @@ public class InventoryService(IAppDbContext db) : IInventoryService
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         var result = await AdjustStockAsync(companyId, request.ProductId, request.BranchId, InventoryMovementDirection.Out,
             request.Quantity, request.Reason ?? "stock_out", request.Reference, actorUserId, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return result;
+    }
+
+    public async Task<InventoryDto> TransferAsync(string companyId, string? actorUserId, TransferStockRequest request, CancellationToken cancellationToken = default)
+    {
+        if (request.FromBranchId == request.ToBranchId)
+            throw new ValidationAppException(["Source and target warehouse must differ"]);
+
+        // both legs share one reference so the ledger shows them as a pair
+        var reference = string.IsNullOrWhiteSpace(request.Note) ? $"TR-{DateTime.UtcNow:yyMMddHHmmss}" : request.Note.Trim();
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        await AdjustStockAsync(companyId, request.ProductId, request.FromBranchId, InventoryMovementDirection.Out,
+            request.Quantity, "transfer_out", reference, actorUserId, cancellationToken);
+        var result = await AdjustStockAsync(companyId, request.ProductId, request.ToBranchId, InventoryMovementDirection.In,
+            request.Quantity, "transfer_in", reference, actorUserId, cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return result;
     }

@@ -22,9 +22,13 @@ public class Invoice : ITenantScoped, IVersioned
     public string? Notes { get; set; }
     // Last payment reminder sent from the dashboard.
     public DateTime? LastRemindedAt { get; set; }
+    /// <summary>When the goods left the warehouse (InvoiceShippingService); null = not shipped yet.</summary>
+    public DateTime? ShippedAt { get; set; }
+    public string? ShippedFromBranchId { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 
     public ICollection<Payment> Payments { get; set; } = new List<Payment>();
+    public ICollection<InvoiceLineItem> Items { get; set; } = new List<InvoiceLineItem>();
     public ICollection<FileAsset> Files { get; set; } = new List<FileAsset>();
 }

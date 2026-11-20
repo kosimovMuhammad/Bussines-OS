@@ -26,6 +26,8 @@ public interface IAppDbContext
     DbSet<RefreshToken> RefreshTokens { get; }
     DbSet<ApiKey> ApiKeys { get; }
     DbSet<Contact> Contacts { get; }
+    DbSet<ClientCompany> ClientCompanies { get; }
+    DbSet<WorkDay> WorkDays { get; }
     DbSet<Deal> Deals { get; }
     DbSet<InboundWebhookEvent> InboundWebhookEvents { get; }
     DbSet<Pipeline> Pipelines { get; }
@@ -53,6 +55,8 @@ public interface IAppDbContext
     DbSet<InstagramConversationLink> InstagramConversationLinks { get; }
     DbSet<AuditLog> AuditLogs { get; }
     DbSet<Invoice> Invoices { get; }
+    DbSet<InvoiceLineItem> InvoiceLineItems { get; }
+    DbSet<DealProductRow> DealProductRows { get; }
     DbSet<Payment> Payments { get; }
     DbSet<FileAsset> FileAssets { get; }
     DbSet<Meeting> Meetings { get; }

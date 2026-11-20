@@ -13,6 +13,8 @@ public interface IInventoryService
 
     Task<InventoryDto> StockInAsync(string companyId, string? actorUserId, StockMovementRequest request, CancellationToken cancellationToken = default);
     Task<InventoryDto> StockOutAsync(string companyId, string? actorUserId, StockMovementRequest request, CancellationToken cancellationToken = default);
+    /// <returns>the target warehouse's stock after the move</returns>
+    Task<InventoryDto> TransferAsync(string companyId, string? actorUserId, TransferStockRequest request, CancellationToken cancellationToken = default);
 
     // Shared primitive behind StockIn/StockOut/PATCH-correction and (from
     // PurchaseOrdersService) receiving a purchase order - one place that enforces "never

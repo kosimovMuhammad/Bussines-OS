@@ -31,6 +31,7 @@ public class Deal : IActivityLoggable, IArchivable, IVersioned
     public ICollection<DealStageHistory> StageHistory { get; set; } = new List<DealStageHistory>();
     public ICollection<TaskItem> Tasks { get; set; } = new List<TaskItem>();
     public ICollection<Invoice> Invoices { get; set; } = new List<Invoice>();
+    public ICollection<DealProductRow> ProductRows { get; set; } = new List<DealProductRow>();
     public ICollection<FileAsset> Files { get; set; } = new List<FileAsset>();
     public ICollection<Meeting> Meetings { get; set; } = new List<Meeting>();
     public ICollection<AiQuotation> AiQuotations { get; set; } = new List<AiQuotation>();

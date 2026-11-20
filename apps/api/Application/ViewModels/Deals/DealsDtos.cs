@@ -52,7 +52,13 @@ public record DealDto(
     string? StageType = null,
     string? StageColor = null,
     string? LostReason = null,
-    string? RowVersion = null);
+    string? RowVersion = null,
+    NextStepDto? NextStep = null,
+    /// <summary>none | overdue | today | planned | closed (see DealNextSteps)</summary>
+    string? NextStepState = null);
+
+/// <summary>The deal's earliest open task.</summary>
+public record NextStepDto(string TaskId, string Title, DateTime? DueDate);
 
 // RowVersions: optional id -> rowVersion the client last saw. A deal whose version is stale is reported as failed
 // (error "record_modified") in the result while the others are still updated.
@@ -83,8 +89,10 @@ public record DealDetailDto(
     string? StageType = null,
     string? StageColor = null,
     string? LostReason = null,
-    string? RowVersion = null)
-    : DealDto(Id, CompanyId, ContactId, ContactName, Title, Value, Currency, Stage, Probability, ExpectedCloseDate, OwnerId, OwnerName, CreatedAt, UpdatedAt, IsArchived, PipelineId, StageId, StageName, StageType, StageColor, LostReason, RowVersion);
+    string? RowVersion = null,
+    NextStepDto? NextStep = null,
+    string? NextStepState = null)
+    : DealDto(Id, CompanyId, ContactId, ContactName, Title, Value, Currency, Stage, Probability, ExpectedCloseDate, OwnerId, OwnerName, CreatedAt, UpdatedAt, IsArchived, PipelineId, StageId, StageName, StageType, StageColor, LostReason, RowVersion, NextStep, NextStepState);
 
 public class CreateDealRequestValidator : AbstractValidator<CreateDealRequest>
 {

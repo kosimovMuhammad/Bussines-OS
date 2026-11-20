@@ -90,3 +90,16 @@ public class UpdateWorkflowRequestValidator : AbstractValidator<UpdateWorkflowRe
         RuleFor(x => x.Actions!.Count).LessThanOrEqualTo(10).WithMessage("A workflow can have at most 10 actions").When(x => x.Actions is not null);
     }
 }
+
+// A stage robot: a workflow that runs when a deal enters StageId. RunsLast30Days counts every run,
+// skipped ones included; LastRunStatus is the newest of them.
+public record StageRobotDto(
+    string Id,
+    string StageId,
+    string Name,
+    bool IsActive,
+    IReadOnlyList<WorkflowActionDto> Actions,
+    DateTime CreatedAt,
+    int RunsLast30Days,
+    DateTime? LastRunAt,
+    ExecutionStatus? LastRunStatus);

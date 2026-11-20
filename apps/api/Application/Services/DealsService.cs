@@ -47,7 +47,15 @@ public class DealsService(IAppDbContext db, INotificationService notifications, 
         }
 
         var items = await deals.OrderByDescending(d => d.CreatedAt).ToListAsync(cancellationToken);
-        return items.Select(ToDto).ToList();
+
+        var steps = await DealNextSteps.ForDealsAsync(db, items.Select(d => d.Id).ToList(), cancellationToken);
+        var zone = await DealNextSteps.CompanyZoneAsync(db, companyId, cancellationToken);
+        var now = DateTime.UtcNow;
+        return items.Select(d =>
+        {
+            var step = steps.GetValueOrDefault(d.Id);
+            return ToDto(d) with { NextStep = step, NextStepState = DealNextSteps.State(d, step, now, zone) };
+        }).ToList();
     }
 
     public Task<IReadOnlyList<TimelineEventDto>> GetTimelineAsync(string companyId, string id, CancellationToken cancellationToken = default) =>
@@ -63,12 +71,15 @@ public class DealsService(IAppDbContext db, INotificationService notifications, 
             .SingleOrDefaultAsync(d => d.Id == id, cancellationToken)
             ?? throw new NotFoundException("Deal not found");
 
+        var step = DealNextSteps.Pick(deal.Tasks);
+        var zone = await DealNextSteps.CompanyZoneAsync(db, companyId, cancellationToken);
         return new DealDetailDto(
             deal.Id, deal.CompanyId, deal.ContactId, $"{deal.Contact.FirstName} {deal.Contact.LastName}".Trim(),
             deal.Title, deal.Value, deal.Currency, deal.Stage.ToString(), deal.Probability, deal.ExpectedCloseDate,
             deal.OwnerId, deal.Owner?.Name, deal.CreatedAt, deal.UpdatedAt,
             deal.Tasks.Select(t => new DealTaskSummary(t.Id, t.Title, t.Status.ToString(), t.DueDate)).ToList(),
-            deal.IsArchived, deal.PipelineId, deal.StageId, StageNameOf(deal), deal.PipelineStage?.Type.ToString(), deal.PipelineStage?.Color, deal.LostReason, deal.RowVersion.ToString());
+            deal.IsArchived, deal.PipelineId, deal.StageId, StageNameOf(deal), deal.PipelineStage?.Type.ToString(), deal.PipelineStage?.Color, deal.LostReason, deal.RowVersion.ToString(),
+            step, DealNextSteps.State(deal, step, DateTime.UtcNow, zone));
     }
 
     public async Task<DealDto> CreateAsync(string companyId, CreateDealRequest request, CancellationToken cancellationToken = default)

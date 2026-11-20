@@ -1,9 +1,11 @@
+using System.Globalization;
 using System.Text.Json;
 using BusinessOS.Application.Abstraction;
 using BusinessOS.Application.ViewModels.Email;
 using BusinessOS.Application.ViewModels.WhatsApp;
 using BusinessOS.Domain.Entities;
 using BusinessOS.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
 
 namespace BusinessOS.Application.Services;
 
@@ -22,7 +24,8 @@ public class WorkflowActionExecutor(
             WorkflowActionType.SendNotification => ExecuteSendNotificationAsync(companyId, config, fieldValues, cancellationToken),
             WorkflowActionType.SendEmail => ExecuteSendEmailAsync(companyId, workflowCreatedByUserId, config, fieldValues, cancellationToken),
             WorkflowActionType.SendWhatsAppMessage => ExecuteSendWhatsAppAsync(companyId, config, fieldValues, cancellationToken),
-            WorkflowActionType.CreateTask => ExecuteCreateTaskAsync(companyId, config, fieldValues, cancellationToken),
+            WorkflowActionType.CreateTask => ExecuteCreateTaskAsync(companyId, workflowCreatedByUserId, record, config, fieldValues, cancellationToken),
+            WorkflowActionType.CreateDeal => ExecuteCreateDealAsync(companyId, workflowCreatedByUserId, record, config, fieldValues, cancellationToken),
             WorkflowActionType.UpdateField => ExecuteUpdateField(record, config),
             WorkflowActionType.AssignOwner => ExecuteAssignOwner(record, fieldValues, config),
             _ => throw new InvalidOperationException($"Unsupported action type {action.Type}"),
@@ -72,18 +75,122 @@ public class WorkflowActionExecutor(
         return JsonSerializer.Serialize(new { contactId });
     }
 
-    private async Task<string?> ExecuteCreateTaskAsync(string companyId, Dictionary<string, string?> config, IReadOnlyDictionary<string, string?> fieldValues, CancellationToken cancellationToken)
+    // The task lands on the record it came from (a deal robot puts it on the deal and its client), so it
+    // shows up as the deal's next step. dueInDays/dueTime set the deadline in the company's own time zone.
+    private async Task<string?> ExecuteCreateTaskAsync(string companyId, string workflowCreatedByUserId, object? record, Dictionary<string, string?> config, IReadOnlyDictionary<string, string?> fieldValues, CancellationToken cancellationToken)
     {
         var title = TemplateResolver.Resolve(config.GetValueOrDefault("title") ?? "Automated task", fieldValues);
-        var description = config.GetValueOrDefault("description") is { } d ? TemplateResolver.Resolve(d, fieldValues) : null;
+        var description = config.GetValueOrDefault("description") is { Length: > 0 } d ? TemplateResolver.Resolve(d, fieldValues) : null;
         var assignToRaw = config.GetValueOrDefault("assignTo");
-        var assignedTo = assignToRaw == "recordOwner" ? ResolveOwnerId(fieldValues) : assignToRaw;
+        var assignedTo = assignToRaw == "recordOwner" ? ResolveOwnerId(fieldValues) ?? workflowCreatedByUserId : assignToRaw;
 
         var task = new TaskItem { CompanyId = companyId, Title = title, Description = description, AssignedTo = assignedTo };
-        db.Tasks.Add(task);
+        if (Enum.TryParse<TaskPriority>(config.GetValueOrDefault("priority"), true, out var priority))
+        {
+            task.Priority = priority;
+        }
 
-        await Task.CompletedTask;
-        return JsonSerializer.Serialize(new { taskId = task.Id });
+        if (int.TryParse(config.GetValueOrDefault("dueInDays"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var days) && days >= 0)
+        {
+            task.DueDate = await DueAtAsync(companyId, days, config.GetValueOrDefault("dueTime"), cancellationToken);
+        }
+
+        switch (record)
+        {
+            case Deal deal:
+                task.DealId = deal.Id;
+                task.ContactId = deal.ContactId;
+                break;
+            case Contact contact:
+                task.ContactId = contact.Id;
+                break;
+            default:
+                task.DealId = fieldValues.GetValueOrDefault("DealId") is { Length: > 0 } dealId ? dealId : null;
+                task.ContactId = fieldValues.GetValueOrDefault("ContactId") is { Length: > 0 } contactId ? contactId : null;
+                break;
+        }
+
+        db.Tasks.Add(task);
+        return JsonSerializer.Serialize(new { taskId = task.Id, dueDate = task.DueDate });
+    }
+
+    // Repeat sale: a new deal for the same client and owner, on the first open stage of the chosen (or
+    // the same) pipeline, optionally with the same products, plus a follow-up task N days out so the
+    // manager is reminded to call when the client is due to reorder.
+    private async Task<string?> ExecuteCreateDealAsync(string companyId, string workflowCreatedByUserId, object? record, Dictionary<string, string?> config, IReadOnlyDictionary<string, string?> fieldValues, CancellationToken cancellationToken)
+    {
+        if (record is not Deal source)
+        {
+            throw new InvalidOperationException("CreateDeal works on deals only - this workflow's record is not a deal");
+        }
+
+        var pipelineId = config.GetValueOrDefault("pipelineId") is { Length: > 0 } pid ? pid : source.PipelineId;
+        var pipeline = pipelineId is null
+            ? await PipelineSupport.EnsureDefaultAsync(db, companyId, cancellationToken)
+            : await PipelineSupport.GetPipelineAsync(db, pipelineId, cancellationToken);
+        var stageId = config.GetValueOrDefault("stageId");
+        var stage = (stageId is { Length: > 0 } ? pipeline.Stages.FirstOrDefault(s => s.Id == stageId) : null)
+            ?? PipelineSupport.Ordered(pipeline).FirstOrDefault(s => s.Type == PipelineStageType.Open)
+            ?? throw new InvalidOperationException("The pipeline has no open stage for the new deal");
+
+        var titleTemplate = config.GetValueOrDefault("title") is { Length: > 0 } t ? t : "{{deal.Title}}";
+        var deal = new Deal
+        {
+            CompanyId = companyId,
+            ContactId = source.ContactId,
+            Title = TemplateResolver.Resolve(titleTemplate, fieldValues),
+            Currency = source.Currency,
+            OwnerId = source.OwnerId,
+        };
+        PipelineSupport.MoveDeal(db, deal, pipeline, stage, null, null);
+
+        if (config.GetValueOrDefault("copyProducts") != "false")
+        {
+            var rows = await db.DealProductRows.Where(r => r.DealId == source.Id).OrderBy(r => r.SortOrder).ToListAsync(cancellationToken);
+            foreach (var row in rows)
+            {
+                var copy = LineItems.CopyTo<DealProductRow>(row);
+                copy.DealId = deal.Id;
+                deal.ProductRows.Add(copy);
+            }
+
+            deal.Value = rows.Count > 0 ? LineItems.Totals(rows).Total : source.Value;
+        }
+
+        db.Deals.Add(deal);
+
+        string? taskId = null;
+        if (int.TryParse(config.GetValueOrDefault("followUpInDays"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var days) && days >= 0)
+        {
+            var due = await DueAtAsync(companyId, days, config.GetValueOrDefault("dueTime"), cancellationToken);
+            deal.ExpectedCloseDate = due;
+            var task = new TaskItem
+            {
+                CompanyId = companyId,
+                Title = TemplateResolver.Resolve(config.GetValueOrDefault("taskTitle") is { Length: > 0 } tt ? tt : "Call the client about a repeat order", fieldValues),
+                AssignedTo = deal.OwnerId ?? workflowCreatedByUserId,
+                DueDate = due,
+                DealId = deal.Id,
+                ContactId = deal.ContactId,
+            };
+            db.Tasks.Add(task);
+            taskId = task.Id;
+        }
+
+        return JsonSerializer.Serialize(new { dealId = deal.Id, taskId });
+    }
+
+    // N days from today at the given local time (default 10:00) in the company time zone; a time that has
+    // already passed today becomes an hour from now so the task is never born overdue.
+    private async Task<DateTime> DueAtAsync(string companyId, int days, string? time, CancellationToken cancellationToken)
+    {
+        var zone = await DealNextSteps.CompanyZoneAsync(db, companyId, cancellationToken);
+        var nowUtc = DateTime.UtcNow;
+        var today = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, zone).Date;
+        var at = TimeOnly.TryParseExact(time, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var parsed) ? parsed : new TimeOnly(10, 0);
+        var local = DateTime.SpecifyKind(today.AddDays(days) + at.ToTimeSpan(), DateTimeKind.Unspecified);
+        var due = TimeZoneInfo.ConvertTimeToUtc(local, zone);
+        return due <= nowUtc ? nowUtc.AddHours(1) : due;
     }
 
     private static Task<string?> ExecuteUpdateField(object? record, Dictionary<string, string?> config)

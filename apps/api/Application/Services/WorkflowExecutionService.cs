@@ -193,8 +193,11 @@ public class WorkflowExecutionService(IAppDbContext db, IWorkflowActionExecutor 
         WorkflowTriggerType.RecordUpdated => evt.Kind == EntityChangeKind.Updated &&
             (config.Field is null || evt.Changes.Any(c => string.Equals(c.PropertyName, config.Field, StringComparison.OrdinalIgnoreCase))),
 
-        WorkflowTriggerType.RecordStatusChanged => evt.Kind == EntityChangeKind.Updated && config.Field is not null &&
-            MatchesStatusChange(config, evt),
+        WorkflowTriggerType.RecordStatusChanged => config.Field is not null && (
+            (evt.Kind == EntityChangeKind.Updated && MatchesStatusChange(config, evt)) ||
+            // A record created straight into the target status counts as entering it (a deal added on a
+            // stage runs that stage's robots), unless the trigger asks for a specific previous status.
+            (evt.Kind == EntityChangeKind.Created && config.FromStatus is null && config.ToStatus is not null && MatchesStatusChange(config, evt))),
 
         WorkflowTriggerType.FieldValueMatches => evt.Kind != EntityChangeKind.Deleted,
 

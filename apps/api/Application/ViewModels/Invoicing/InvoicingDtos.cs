@@ -1,11 +1,14 @@
 using BusinessOS.Domain.Enums;
+using BusinessOS.Application.ViewModels.Sales;
 using FluentValidation;
 
 namespace BusinessOS.Application.ViewModels.Invoicing;
 
-public record CreateInvoiceRequest(string? DealId, string ContactId, decimal Amount, string? Currency, DateTime DueDate, string? Notes);
+/// <param name="Items">goods/services rows; when given, Amount is their total and the sent Amount is ignored</param>
+public record CreateInvoiceRequest(string? DealId, string ContactId, decimal Amount, string? Currency, DateTime DueDate, string? Notes, IReadOnlyList<LineItemInput>? Items = null);
 
-public record UpdateInvoiceRequest(string? DealId, string? ContactId, decimal? Amount, string? Currency, DateTime? DueDate, string? Notes, string? RowVersion = null);
+/// <param name="Items">null keeps the rows; a list (even empty) replaces them</param>
+public record UpdateInvoiceRequest(string? DealId, string? ContactId, decimal? Amount, string? Currency, DateTime? DueDate, string? Notes, string? RowVersion = null, IReadOnlyList<LineItemInput>? Items = null);
 
 public record UpdateInvoiceStatusRequest(InvoiceStatus Status);
 
@@ -51,7 +54,12 @@ public record InvoiceDetailDto(
     DateTime UpdatedAt,
     IReadOnlyList<PaymentDto> Payments,
     InvoiceContactSummaryDto Contact,
-    string? RowVersion = null)
+    string? RowVersion = null,
+    IReadOnlyList<LineItemDto>? Items = null,
+    LineTotalsDto? Totals = null,
+    DateTime? ShippedAt = null,
+    string? ShippedFromBranchId = null,
+    string? ShippedFromBranchName = null)
     : InvoiceDto(Id, CompanyId, DealId, ContactId, ContactName, InvoiceNumber, Amount, Currency, Status, IssueDate, DueDate, Notes, CreatedAt, UpdatedAt, RowVersion);
 
 public class CreateInvoiceRequestValidator : AbstractValidator<CreateInvoiceRequest>
@@ -60,6 +68,8 @@ public class CreateInvoiceRequestValidator : AbstractValidator<CreateInvoiceRequ
     {
         RuleFor(x => x.ContactId).NotEmpty();
         RuleFor(x => x.Amount).GreaterThanOrEqualTo(0);
+        RuleFor(x => x.Items!.Count).LessThanOrEqualTo(200).When(x => x.Items is not null);
+        RuleForEach(x => x.Items).SetValidator(new LineItemInputValidator());
     }
 }
 
@@ -68,6 +78,8 @@ public class UpdateInvoiceRequestValidator : AbstractValidator<UpdateInvoiceRequ
     public UpdateInvoiceRequestValidator()
     {
         RuleFor(x => x.Amount!.Value).GreaterThanOrEqualTo(0).When(x => x.Amount is not null);
+        RuleFor(x => x.Items!.Count).LessThanOrEqualTo(200).When(x => x.Items is not null);
+        RuleForEach(x => x.Items).SetValidator(new LineItemInputValidator());
     }
 }
 

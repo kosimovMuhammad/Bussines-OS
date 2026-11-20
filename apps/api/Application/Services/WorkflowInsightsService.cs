@@ -102,6 +102,7 @@ public class WorkflowInsightsService(IAppDbContext db, IFeatureAccessService fea
                     record is null ? "needs_record" : config.GetValueOrDefault("field") is null ? "missing_field" : null),
                 WorkflowActionType.AssignOwner => new WorkflowTestActionDto(a.Type, config.GetValueOrDefault("userId"),
                     record is null ? "needs_record" : config.GetValueOrDefault("userId") is null ? "missing_user" : null),
+                WorkflowActionType.CreateDeal => new WorkflowTestActionDto(a.Type, Text("title"), record is Deal ? null : "needs_record"),
                 _ => new WorkflowTestActionDto(a.Type, null, null),
             };
         }).ToList();
