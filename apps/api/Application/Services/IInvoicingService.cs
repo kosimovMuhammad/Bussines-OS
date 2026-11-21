@@ -6,6 +6,7 @@ namespace BusinessOS.Application.Services;
 public interface IInvoicingService
 {
     Task<PagedResult<InvoiceDto>> ListAsync(string companyId, QueryInvoicesRequest query, CancellationToken cancellationToken = default);
+    Task<InvoiceSummaryDto> SummaryAsync(string companyId, string currency, int months, CancellationToken cancellationToken = default);
     Task<InvoiceDetailDto> GetAsync(string companyId, string id, CancellationToken cancellationToken = default);
     Task<InvoiceDto> CreateAsync(string companyId, CreateInvoiceRequest request, CancellationToken cancellationToken = default);
     Task<InvoiceDto> CreateFromDealAsync(string companyId, string dealId, ViewModels.Sales.CreateInvoiceFromDealRequest request, CancellationToken cancellationToken = default);

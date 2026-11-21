@@ -19,6 +19,12 @@ public class InvoicingService(IAppDbContext db, INotificationService notificatio
         if (query.Status is not null) invoices = invoices.Where(i => i.Status == query.Status);
         if (!string.IsNullOrWhiteSpace(query.ContactId)) invoices = invoices.Where(i => i.ContactId == query.ContactId);
         if (!string.IsNullOrWhiteSpace(query.DealId)) invoices = invoices.Where(i => i.DealId == query.DealId);
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var term = query.Search.Trim().ToLower();
+            invoices = invoices.Where(i => i.InvoiceNumber.ToLower().Contains(term)
+                || (i.Contact.FirstName + " " + (i.Contact.LastName ?? "")).ToLower().Contains(term));
+        }
 
         var total = await invoices.CountAsync(cancellationToken);
         var page = Math.Max(query.Page, 1);
@@ -31,6 +37,48 @@ public class InvoicingService(IAppDbContext db, INotificationService notificatio
             .ToListAsync(cancellationToken);
 
         return new PagedResult<InvoiceDto>(items.Select(ToDto).ToList(), page, limit, total);
+    }
+
+    public async Task<InvoiceSummaryDto> SummaryAsync(string companyId, string currency, int months, CancellationToken cancellationToken = default)
+    {
+        currency = string.IsNullOrWhiteSpace(currency) ? "TJS" : currency.Trim().ToUpperInvariant();
+        months = Math.Clamp(months, 1, 24);
+        var now = DateTime.UtcNow;
+        var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var rangeStart = monthStart.AddMonths(-(months - 1));
+
+        var counts = await db.Invoices
+            .GroupBy(i => i.Status)
+            .Select(g => new { Status = g.Key, Count = g.Count() })
+            .ToListAsync(cancellationToken);
+
+        // sent or late, in this currency: the unpaid rest of each
+        var open = await db.Invoices
+            .Where(i => i.Currency == currency && (i.Status == InvoiceStatus.Sent || i.Status == InvoiceStatus.Overdue))
+            .Select(i => new { i.Status, i.DueDate, i.Amount, Paid = i.Payments.Sum(p => (decimal?)p.Amount) ?? 0 })
+            .ToListAsync(cancellationToken);
+        var late = open.Where(i => i.Status == InvoiceStatus.Overdue || i.DueDate < now).ToList();
+
+        var payments = await db.Payments
+            .Where(p => p.PaidAt >= rangeStart && p.Invoice.Currency == currency)
+            .Select(p => new { p.PaidAt, p.Amount })
+            .ToListAsync(cancellationToken);
+
+        var byMonth = Enumerable.Range(0, months)
+            .Select(n => rangeStart.AddMonths(n))
+            .Select(m => new InvoiceMonthDto(m, payments.Where(p => p.PaidAt >= m && p.PaidAt < m.AddMonths(1)).Sum(p => p.Amount)))
+            .ToList();
+
+        return new InvoiceSummaryDto(
+            currency,
+            open.Sum(i => Math.Max(i.Amount - i.Paid, 0)),
+            open.Count,
+            late.Sum(i => Math.Max(i.Amount - i.Paid, 0)),
+            late.Count,
+            payments.Where(p => p.PaidAt >= monthStart).Sum(p => p.Amount),
+            counts.Sum(c => c.Count),
+            Enum.GetValues<InvoiceStatus>().ToDictionary(s => s.ToString(), s => counts.FirstOrDefault(c => c.Status == s)?.Count ?? 0),
+            byMonth);
     }
 
     public async Task<InvoiceDetailDto> GetAsync(string companyId, string id, CancellationToken cancellationToken = default)

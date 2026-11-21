@@ -38,7 +38,12 @@ public record UpdateExpenseRequest(
     string? BranchId,
     string? ReceiptFileId);
 
-public record QueryExpensesRequest(string? Category, string? PaidById, string? BranchId, DateTime? From, DateTime? To, bool IncludeArchived = false, int Page = 1, int Limit = 20);
+public record QueryExpensesRequest(string? Category, string? PaidById, string? BranchId, DateTime? From, DateTime? To, bool IncludeArchived = false, int Page = 1, int Limit = 20, string? Search = null);
+
+/// <summary>Spent money per category in a period (archived expenses left out).</summary>
+public record ExpenseSummaryDto(string Currency, decimal Total, int Count, IReadOnlyList<ExpenseCategoryTotalDto> ByCategory, IReadOnlyList<string> Categories);
+
+public record ExpenseCategoryTotalDto(string Category, decimal Amount, int Count);
 
 public class CreateExpenseRequestValidator : AbstractValidator<CreateExpenseRequest>
 {

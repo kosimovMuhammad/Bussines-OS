@@ -28,6 +28,11 @@ public class ExpensesController(
     public async Task<IActionResult> List([FromQuery] QueryExpensesRequest query, CancellationToken ct) =>
         Ok(await expensesService.ListAsync(currentUser.CompanyId!, query, ct));
 
+    [HttpGet("summary")]
+    [ProducesResponseType<ExpenseSummaryDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Summary([FromQuery] string? currency, [FromQuery] DateTime? from, [FromQuery] DateTime? to, CancellationToken ct = default) =>
+        Ok(await expensesService.SummaryAsync(currentUser.CompanyId!, currency ?? "TJS", from, to, ct));
+
     [HttpGet("{id}")]
     [ProducesResponseType<ExpenseDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(string id, CancellationToken ct) =>

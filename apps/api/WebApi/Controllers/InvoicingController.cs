@@ -37,6 +37,11 @@ public class InvoicingController(
     public async Task<IActionResult> List([FromQuery] QueryInvoicesRequest query, CancellationToken ct) =>
         Ok(await invoicingService.ListAsync(currentUser.CompanyId!, query, ct));
 
+    [HttpGet("summary")]
+    [ProducesResponseType<InvoiceSummaryDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> Summary([FromQuery] string? currency, [FromQuery] int months = 6, CancellationToken ct = default) =>
+        Ok(await invoicingService.SummaryAsync(currentUser.CompanyId!, currency ?? "TJS", months, ct));
+
     [HttpGet("{id}")]
     [ProducesResponseType<InvoiceDetailDto>(StatusCodes.Status200OK)]
     public async Task<IActionResult> Get(string id, CancellationToken ct) =>

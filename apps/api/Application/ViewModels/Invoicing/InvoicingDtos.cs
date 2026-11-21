@@ -12,7 +12,23 @@ public record UpdateInvoiceRequest(string? DealId, string? ContactId, decimal? A
 
 public record UpdateInvoiceStatusRequest(InvoiceStatus Status);
 
-public record QueryInvoicesRequest(InvoiceStatus? Status, string? ContactId, string? DealId, int Page = 1, int Limit = 20);
+/// <param name="Search">invoice number or client name (contains, case-insensitive)</param>
+public record QueryInvoicesRequest(InvoiceStatus? Status, string? ContactId, string? DealId, int Page = 1, int Limit = 20, string? Search = null);
+
+/// <summary>Finance page header: what is owed, what is late, what came in, plus counts per status and paid money per month.</summary>
+public record InvoiceSummaryDto(
+    string Currency,
+    decimal OutstandingAmount,
+    int OutstandingCount,
+    decimal OverdueAmount,
+    int OverdueCount,
+    decimal PaidThisMonth,
+    int TotalCount,
+    IReadOnlyDictionary<string, int> CountByStatus,
+    IReadOnlyList<InvoiceMonthDto> ByMonth);
+
+/// <param name="Month">first day of the month (UTC)</param>
+public record InvoiceMonthDto(DateTime Month, decimal Paid);
 
 public record CreatePaymentRequest(decimal Amount, PaymentMethod Method, DateTime? PaidAt, string? Notes);
 

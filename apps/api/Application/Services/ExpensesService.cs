@@ -43,6 +43,12 @@ public class ExpensesService(IAppDbContext db) : IExpensesService
             expenses = expenses.Where(e => !e.IsArchived);
         }
 
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var term = query.Search.Trim().ToLower();
+            expenses = expenses.Where(e => e.Description.ToLower().Contains(term) || e.Category.ToLower().Contains(term));
+        }
+
         var total = await expenses.CountAsync(cancellationToken);
         var page = Math.Max(query.Page, 1);
         var limit = Math.Max(query.Limit, 1);
@@ -54,6 +60,26 @@ public class ExpensesService(IAppDbContext db) : IExpensesService
             .ToListAsync(cancellationToken);
 
         return new PagedResult<ExpenseDto>(items.Select(ToDto).ToList(), page, limit, total);
+    }
+
+    public async Task<ExpenseSummaryDto> SummaryAsync(string companyId, string currency, DateTime? from, DateTime? to, CancellationToken cancellationToken = default)
+    {
+        currency = string.IsNullOrWhiteSpace(currency) ? "TJS" : currency.Trim().ToUpperInvariant();
+        var expenses = db.Expenses.Where(e => !e.IsArchived && e.Currency == currency);
+        if (from is not null) expenses = expenses.Where(e => e.Date >= from);
+        if (to is not null) expenses = expenses.Where(e => e.Date <= to);
+
+        var byCategory = await expenses
+            .GroupBy(e => e.Category)
+            .Select(g => new ExpenseCategoryTotalDto(g.Key, g.Sum(e => e.Amount), g.Count()))
+            .ToListAsync(cancellationToken);
+        byCategory = byCategory.OrderByDescending(c => c.Amount).ToList();
+
+        // every category ever used, for the filter and the form
+        var categories = await db.Expenses.Select(e => e.Category).Distinct().ToListAsync(cancellationToken);
+
+        return new ExpenseSummaryDto(currency, byCategory.Sum(c => c.Amount), byCategory.Sum(c => c.Count), byCategory,
+            categories.Where(c => !string.IsNullOrWhiteSpace(c)).OrderBy(c => c).ToList());
     }
 
     public async Task<ExpenseDto> GetAsync(string companyId, string id, CancellationToken cancellationToken = default)
