@@ -15,11 +15,14 @@ public class LocalDiskFileStorageService : IFileStorageService
     private readonly string _uploadsRoot;
     private readonly IHttpContextAccessor _httpContextAccessor;
     private readonly string? _publicUrl;
+    // This API's own address (ASPNETCORE_URLS / urls, https first): what the BROWSER can always reach in development.
+    private readonly string? _ownUrl;
 
     public LocalDiskFileStorageService(IHostEnvironment env, IHttpContextAccessor httpContextAccessor, Microsoft.Extensions.Configuration.IConfiguration configuration)
     {
         _httpContextAccessor = httpContextAccessor;
         _publicUrl = configuration["PUBLIC_URL"];
+        _ownUrl = OwnUrl(configuration["ASPNETCORE_URLS"] ?? configuration["urls"]);
         _uploadsRoot = Path.Combine(env.ContentRootPath, "App_Data", "uploads");
         Directory.CreateDirectory(_uploadsRoot);
     }
@@ -32,6 +35,12 @@ public class LocalDiskFileStorageService : IFileStorageService
 
     public string GetPresignedDownloadUrl(string key) =>
         $"{BaseUrl()}/uploads/{EncodeKeyForUrl(key)}";
+
+    // Instagram (Meta) downloads the media itself: localhost is unreachable from there, so use PUBLIC_URL.
+    public string GetExternalDownloadUrl(string key) =>
+        !string.IsNullOrWhiteSpace(_publicUrl)
+            ? $"{_publicUrl.TrimEnd('/')}/uploads/{EncodeKeyForUrl(key)}"
+            : GetPresignedDownloadUrl(key);
 
     public async Task UploadAsync(string key, byte[] content, string mimeType, CancellationToken cancellationToken = default)
     {
@@ -74,6 +83,15 @@ public class LocalDiskFileStorageService : IFileStorageService
         return fullPath;
     }
 
+    internal static string? OwnUrl(string? urls)
+    {
+        var all = (urls ?? string.Empty).Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(u => Uri.TryCreate(u.Replace("*", "localhost").Replace("+", "localhost"), UriKind.Absolute, out _))
+            .Select(u => u.Replace("*", "localhost").Replace("+", "localhost").Replace("0.0.0.0", "localhost").TrimEnd('/'))
+            .ToList();
+        return all.FirstOrDefault(u => u.StartsWith("https://", StringComparison.OrdinalIgnoreCase)) ?? all.FirstOrDefault();
+    }
+
     private static string EncodeKeyForUrl(string key) =>
         string.Join('/', key.Split('/').Select(Uri.EscapeDataString));
 
@@ -82,10 +100,14 @@ public class LocalDiskFileStorageService : IFileStorageService
         var request = _httpContextAccessor.HttpContext?.Request;
         if (request is null)
         {
-            // Background work (webhook queue, jobs) has no request: fall back to the configured public URL.
-            return !string.IsNullOrWhiteSpace(_publicUrl)
-                ? _publicUrl.TrimEnd('/')
-                : throw new InvalidOperationException("LocalDiskFileStorageService needs an HTTP request or PUBLIC_URL to build an absolute URL");
+            // Background work (webhook queue, realtime events) has no request. These links are opened by the CRM in
+            // the browser, so use the API's own address: a free ngrok PUBLIC_URL answers browsers with an HTML
+            // warning page, which broke every image a customer sent ("File unavailable"). PUBLIC_URL is only the
+            // last resort here; links for outside services use GetExternalDownloadUrl.
+            return _ownUrl
+                ?? (!string.IsNullOrWhiteSpace(_publicUrl)
+                    ? _publicUrl.TrimEnd('/')
+                    : throw new InvalidOperationException("LocalDiskFileStorageService needs an HTTP request, ASPNETCORE_URLS or PUBLIC_URL to build an absolute URL"));
         }
 
         return $"{request.Scheme}://{request.Host}";

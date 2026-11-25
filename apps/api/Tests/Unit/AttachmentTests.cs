@@ -211,7 +211,7 @@ public class AttachmentTests
     }
 
     [Fact]
-    public async Task Send_Instagram_TextGoesFirst_ThenTheMediaByUrl_AndStickersVoiceAreRefused()
+    public async Task Send_Instagram_TextGoesFirst_ThenTheMediaByUrl_AndStickersAreRefused()
     {
         using var f = new Fixture();
         var ig = f.Conv(CommunicationChannel.Instagram, "igsid-1");
@@ -221,7 +221,24 @@ public class AttachmentTests
 
         Assert.Equal("here", Assert.Single(f.Instagram.SentMessages).Text);
         Assert.StartsWith("attach:igsid-1:image:https://fake-storage.test/download/" + f.Company.Id + "/", Assert.Single(f.Instagram.Calls));
-        await Assert.ThrowsAsync<ChannelFeatureNotSupportedException>(() => f.UploadAsync(ig, "rec.ogg", "audio/ogg", 10, "voice"));
+        await Assert.ThrowsAsync<ChannelFeatureNotSupportedException>(() => f.UploadAsync(ig, "s.webp", "image/webp", 10, "sticker"));
+    }
+
+    // Instagram only plays aac / m4a / wav / mp4: a browser recording is converted to M4A and sent as "audio".
+    [Fact]
+    public async Task Send_Instagram_VoiceNoteIsConvertedToM4a_AndAPdfGoesAsAFile()
+    {
+        using var f = new Fixture();
+        var ig = f.Conv(CommunicationChannel.Instagram, "igsid-1");
+        var voice = await f.UploadAsync(ig, "rec.webm", "audio/webm", 300, "voice", 5);
+        var pdf = await f.UploadAsync(ig, "offer.pdf", "application/pdf", 300);
+
+        await f.Actions.SendAsync(f.Actor, ig.Id, new SendMessageRequest(AttachmentIds: [voice.Id]));
+        await f.Actions.SendAsync(f.Actor, ig.Id, new SendMessageRequest(AttachmentIds: [pdf.Id]));
+
+        Assert.Equal(1, f.Transcoder.ConvertedToM4a);
+        Assert.Matches("^attach:igsid-1:audio:https://fake-storage.test/download/.+\\.m4a$", f.Instagram.Calls[0]);
+        Assert.Matches("^attach:igsid-1:file:https://fake-storage.test/download/.+offer\\.pdf$", f.Instagram.Calls[1]);
     }
 
     [Fact]

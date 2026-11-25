@@ -129,6 +129,69 @@ public class InstagramImmediateProfileTests
         Assert.Equal(1, f.Client.ProfileCalls);
     }
 
+    // Regression: a customer wrote with no profile photo, then set one - the CRM kept showing no photo for a week.
+    [Fact]
+    public async Task PhotoSetAfterTheFirstMessage_ShowsUpWithTheirNextMessageAfterAnHour()
+    {
+        using var f = new Fixture();
+        f.Client.NextProfile = new InstagramUserProfile("Jamshed K", "jamshed", null, false);
+        await f.Instagram.ProcessWebhookAsync(Payload());
+        await f.RunQueuedAsync();
+        var conversation = f.Db.Context.Conversations.IgnoreQueryFilters().Single();
+        Assert.Null(conversation.AvatarStorageKey);
+
+        conversation.ProfileFetchedAt = DateTime.UtcNow.AddHours(-2);
+        f.Db.Context.SaveChanges();
+        f.Client.NextProfile = new InstagramUserProfile("Jamshed K", "jamshed", "https://cdn.test/pic.jpg", false);
+
+        await f.Instagram.ProcessWebhookAsync(Payload());
+        await f.RunQueuedAsync();
+
+        Assert.Equal(2, f.Client.ProfileCalls);
+        f.Db.Context.ChangeTracker.Clear();
+        Assert.NotNull(f.Db.Context.Conversations.IgnoreQueryFilters().AsNoTracking().Single().AvatarStorageKey);
+    }
+
+    [Fact]
+    public async Task RefreshNow_FetchesEvenAProfileThatWasJustFetched()
+    {
+        using var f = new Fixture();
+        f.Client.NextProfile = new InstagramUserProfile("Jamshed K", "jamshed", null, false);
+        await f.Instagram.ProcessWebhookAsync(Payload());
+        await f.RunQueuedAsync();
+        var id = f.Db.Context.Conversations.IgnoreQueryFilters().AsNoTracking().Single().Id;
+        f.Client.NextProfile = new InstagramUserProfile("Jamshed K", "jamshed", "https://cdn.test/pic.jpg", false);
+
+        Assert.True(await f.Profiles.RefreshNowAsync(f.Company.Id, id));
+
+        Assert.Equal(2, f.Client.ProfileCalls);
+        f.Db.Context.ChangeTracker.Clear();
+        Assert.NotNull(f.Db.Context.Conversations.IgnoreQueryFilters().AsNoTracking().Single().AvatarStorageKey);
+    }
+
+    [Fact]
+    public async Task PeriodicJob_LooksAgainAtAProfileWithoutPhotoAfterSixHours_ButNotAtOneWithAPhoto()
+    {
+        using var f = new Fixture();
+        var account = f.Db.Context.InstagramAccounts.IgnoreQueryFilters().Single();
+        var sevenHoursAgo = DateTime.UtcNow.AddHours(-7);
+        f.Db.Add(new Conversation
+        {
+            CompanyId = f.Company.Id, Channel = CommunicationChannel.Instagram, ChannelAccountId = account.Id,
+            ExternalThreadId = "no-photo", ProfileFetchedAt = sevenHoursAgo,
+        });
+        f.Db.Add(new Conversation
+        {
+            CompanyId = f.Company.Id, Channel = CommunicationChannel.Instagram, ChannelAccountId = account.Id,
+            ExternalThreadId = "with-photo", ProfileFetchedAt = sevenHoursAgo, AvatarStorageKey = "avatars/x.jpg",
+        });
+
+        var refreshed = await f.Profiles.RefreshDueAsync(20);
+
+        Assert.Equal(1, refreshed);
+        Assert.Equal(1, f.Client.ProfileCalls);
+    }
+
     [Fact]
     public async Task ProfileApiFailure_DoesNotLoseTheMessage_AndIsLeftForThePeriodicJob()
     {

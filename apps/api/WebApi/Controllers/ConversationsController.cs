@@ -25,8 +25,20 @@ public class ConversationsController(
     ICurrentUserContext currentUser,
     IValidator<UpdateConversationRequest> updateValidator,
     IValidator<SendMessageRequest> sendValidator,
-    IValidator<BulkDeleteConversationsRequest> bulkDeleteValidator) : ControllerBase
+    IValidator<BulkDeleteConversationsRequest> bulkDeleteValidator,
+    IProfileRefreshService profiles) : ControllerBase
 {
+    // Fetches the customer's Telegram / Instagram profile (name, photo) again now, e.g. after they set a photo.
+    // Only for a chat the caller can see; returns the chat with the fresh profile.
+    [HttpPost("{id}/refresh-profile")]
+    [ProducesResponseType<ConversationDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> RefreshProfile(string id, CancellationToken ct)
+    {
+        await conversations.GetAsync(currentUser.CompanyId!, currentUser.UserId!, id, ct);
+        await profiles.RefreshNowAsync(currentUser.CompanyId!, id, ct);
+        return Ok(await conversations.GetAsync(currentUser.CompanyId!, currentUser.UserId!, id, ct));
+    }
+
     // Deletes the chat and all its messages from the CRM for everyone (communications.delete; agents never
     // have it by default). The customer's app keeps its copy. 404 when the chat is not visible to the caller.
     [HttpDelete("{id}")]

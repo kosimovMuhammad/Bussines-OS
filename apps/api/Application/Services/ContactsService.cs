@@ -10,7 +10,13 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BusinessOS.Application.Services;
 
-public class ContactsService(IAppDbContext db, INotificationService notifications, ILimitEnforcementService limitEnforcement, IActivityLogService activityLog) : IContactsService
+public class ContactsService(
+    IAppDbContext db,
+    INotificationService notifications,
+    ILimitEnforcementService limitEnforcement,
+    IActivityLogService activityLog,
+    IConversationsService? conversations = null,
+    ICurrentUserContext? currentUser = null) : IContactsService
 {
     public async Task<PagedResult<ContactDto>> ListAsync(string companyId, QueryContactsRequest query, CancellationToken cancellationToken = default)
     {
@@ -180,6 +186,38 @@ public class ContactsService(IAppDbContext db, INotificationService notification
         if (hasDeals || hasInvoices)
         {
             throw new ConflictException("Cannot delete a contact with linked deals or invoices");
+        }
+
+        // A deleted contact leaves nothing behind: every chat with them (all channels, with the messages)
+        // goes too, and so do the Telegram / Instagram chat links - if they write again, a new chat starts.
+        if (conversations is not null)
+        {
+            var chatIds = await db.Conversations.IgnoreQueryFilters()
+                .Where(c => c.CompanyId == companyId && c.ContactId == id)
+                .Select(c => c.Id)
+                .ToListAsync(cancellationToken);
+            foreach (var chatId in chatIds)
+            {
+                try
+                {
+                    await conversations.DeleteAsync(companyId, currentUser?.UserId!, chatId, cancellationToken);
+                }
+                catch (NotFoundException)
+                {
+                    // not visible to this user: it stays, unlinked (the contact FK clears it)
+                }
+            }
+
+            await db.TelegramChatLinks.IgnoreQueryFilters()
+                .Where(l => l.CompanyId == companyId && l.ContactId == id)
+                .ExecuteDeleteAsync(cancellationToken);
+            await db.InstagramConversationLinks.IgnoreQueryFilters()
+                .Where(l => l.CompanyId == companyId && l.ContactId == id)
+                .ExecuteDeleteAsync(cancellationToken);
+
+            // DeleteAsync clears the change tracker: load the contact again before removing it.
+            contact = await db.Contacts.SingleOrDefaultAsync(c => c.Id == id, cancellationToken)
+                ?? throw new NotFoundException("Contact not found");
         }
 
         db.Contacts.Remove(contact);

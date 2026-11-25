@@ -12,5 +12,8 @@ public interface IAudioTranscoder
 
     Task<byte[]?> ToOggOpusAsync(byte[] input, CancellationToken cancellationToken = default);
 
+    // AAC in an M4A container: the only voice format Instagram takes (aac / m4a / wav / mp4). null = cannot convert.
+    Task<byte[]?> ToM4aAsync(byte[] input, CancellationToken cancellationToken = default) => Task.FromResult<byte[]?>(null);
+
     Task<AudioInfo?> AnalyzeAsync(byte[] input, CancellationToken cancellationToken = default);
 }

@@ -31,7 +31,8 @@ public static class ChannelCapabilities
         //                                  editLoc delLoc editCus delCus react reply  pin  fwd  sticker voice image video file  MB   window
         CommunicationChannel.Telegram => New("Telegram", true, true, true, true, true, true, true, true, true, true, true, true, true, 50, false),
         CommunicationChannel.Whatsapp => New("Whatsapp", true, true, false, false, true, true, true, true, true, true, true, true, true, 100, true),
-        CommunicationChannel.Instagram => New("Instagram", true, true, false, false, true, true, true, true, false, false, true, true, true, 25, true),
+        // voice: sent as an M4A "audio" attachment (converted with ffmpeg); there is no unsend in the Instagram API.
+        CommunicationChannel.Instagram => New("Instagram", true, true, false, false, true, true, true, true, false, true, true, true, true, 25, true),
         CommunicationChannel.Email => New("Email", true, true, false, false, false, true, true, true, false, false, true, true, true, 25, false),
         CommunicationChannel.Sms => New("Sms", true, true, false, false, false, false, true, true, false, false, false, false, false, 0, false),
         _ => New(channel.ToString(), true, true, false, false, false, false, true, true, false, false, false, false, false, 0, false),

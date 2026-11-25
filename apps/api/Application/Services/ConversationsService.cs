@@ -422,12 +422,21 @@ public class ConversationsService(
                     // Telegram / Instagram: a thread exists only after the customer wrote to the connected account.
                     var existing = await db.Conversations.Where(c => c.CompanyId == companyId && c.ContactId == contact.Id && c.Channel == request.Channel)
                         .OrderByDescending(c => c.LastMessageAt).Select(c => c.Id).FirstOrDefaultAsync(cancellationToken);
-                    return existing is null
-                        ? throw new CodedAppException("customer_must_message_first", $"{request.Channel} chats start when the customer writes first.", 422)
-                        : await GetAsync(companyId, userId, existing, cancellationToken);
+                    if (existing is not null)
+                    {
+                        return await GetAsync(companyId, userId, existing, cancellationToken);
+                    }
+
+                    // The chat was deleted in the CRM, but the customer did write to us once: the chat link
+                    // (kept on delete) still knows the thread, so the chat is simply opened again, empty.
+                    var reopened = await ReopenFromChatLinkAsync(companyId, contact.Id, request.Channel, cancellationToken)
+                        ?? throw new CodedAppException("customer_must_message_first", $"{request.Channel} chats start when the customer writes first.", 422);
+                    (account, thread) = reopened;
+                    break;
             }
 
             var conversation = await ConversationWriter.FindOrAddAsync(db, companyId, request.Channel, account, thread, contact.Id, adoptLegacy: request.Channel is CommunicationChannel.Whatsapp or CommunicationChannel.Email, cancellationToken);
+            await AttachChatLinkAsync(companyId, contact.Id, request.Channel, conversation, cancellationToken);
             if (await InboundPersistence.TrySaveAsync(db, uniqueViolations, cancellationToken))
             {
                 return await GetAsync(companyId, userId, conversation.Id, cancellationToken);
@@ -437,6 +446,76 @@ public class ConversationsService(
             {
                 throw new ConflictException("Could not open the conversation because of a concurrent update. Please try again.");
             }
+        }
+    }
+
+    // Account + thread of the contact's Telegram / Instagram chat link, or null when the customer never wrote.
+    private async Task<(string Account, string Thread)?> ReopenFromChatLinkAsync(string companyId, string contactId, CommunicationChannel channel, CancellationToken cancellationToken)
+    {
+        switch (channel)
+        {
+            case CommunicationChannel.Telegram:
+            {
+                var link = await db.TelegramChatLinks.IgnoreQueryFilters()
+                    .Where(l => l.CompanyId == companyId && l.ContactId == contactId)
+                    .OrderByDescending(l => l.LinkedAt ?? l.CreatedAt).FirstOrDefaultAsync(cancellationToken);
+                return link is null ? null : (link.TelegramAccountId, link.ChatId.ToString());
+            }
+            case CommunicationChannel.Instagram:
+            {
+                var link = await db.InstagramConversationLinks.IgnoreQueryFilters()
+                    .Where(l => l.CompanyId == companyId && l.ContactId == contactId)
+                    .OrderByDescending(l => l.LinkedAt ?? l.CreatedAt).FirstOrDefaultAsync(cancellationToken);
+                if (link is null)
+                {
+                    return null;
+                }
+
+                var account = await ConversationWriter.OldestActiveInstagramAccountIdAsync(db, companyId, cancellationToken);
+                return (account, link.InstagramScopedId);
+            }
+            default:
+                return null;
+        }
+    }
+
+    // A reopened Telegram / Instagram chat: point its link at the conversation again and restore the
+    // customer's handle, so replies and the next inbound message land in this same chat.
+    private async Task AttachChatLinkAsync(string companyId, string contactId, CommunicationChannel channel, Conversation conversation, CancellationToken cancellationToken)
+    {
+        if (channel == CommunicationChannel.Telegram)
+        {
+            if (!long.TryParse(conversation.ExternalThreadId, out var chatId))
+            {
+                return;
+            }
+
+            var link = await db.TelegramChatLinks.IgnoreQueryFilters().FirstOrDefaultAsync(
+                l => l.CompanyId == companyId && l.ContactId == contactId && l.ChatId == chatId, cancellationToken);
+            if (link is null)
+            {
+                return;
+            }
+
+            link.ConversationId = conversation.Id;
+            conversation.ExternalUsername ??= link.TelegramUsername;
+            var fullName = string.Join(' ', new[] { link.TelegramFirstName, link.TelegramLastName }.Where(s => !string.IsNullOrWhiteSpace(s)));
+            if (fullName.Length > 0)
+            {
+                conversation.ExternalDisplayName ??= fullName;
+            }
+        }
+        else if (channel == CommunicationChannel.Instagram)
+        {
+            var link = await db.InstagramConversationLinks.IgnoreQueryFilters().FirstOrDefaultAsync(
+                l => l.CompanyId == companyId && l.ContactId == contactId && l.InstagramScopedId == conversation.ExternalThreadId, cancellationToken);
+            if (link is null)
+            {
+                return;
+            }
+
+            link.ConversationId = conversation.Id;
+            conversation.ExternalUsername ??= link.InstagramUsername;
         }
     }
 

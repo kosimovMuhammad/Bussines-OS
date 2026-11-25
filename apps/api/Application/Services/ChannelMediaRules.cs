@@ -48,7 +48,7 @@ public static class ChannelMediaRules
         (CommunicationChannel.Whatsapp, MessageAttachmentType.Sticker) => 500 * 1024, // animated WebP; static is 100 KB
 
         (CommunicationChannel.Instagram, MessageAttachmentType.Image) => 8 * MB,
-        (CommunicationChannel.Instagram, MessageAttachmentType.Video or MessageAttachmentType.Audio or MessageAttachmentType.File) => 25 * MB,
+        (CommunicationChannel.Instagram, MessageAttachmentType.Video or MessageAttachmentType.Audio or MessageAttachmentType.File or MessageAttachmentType.Voice) => 25 * MB,
 
         _ => 0,
     };
@@ -93,6 +93,8 @@ public static class ChannelMediaRules
             (CommunicationChannel.Instagram, MessageAttachmentType.Video) => InstagramVideos.Contains(mime),
             (CommunicationChannel.Instagram, MessageAttachmentType.Audio) => InstagramAudios.Contains(mime),
             (CommunicationChannel.Instagram, MessageAttachmentType.File) => mime == "application/pdf",
+            // A browser recording (webm/ogg) is converted to M4A before it goes out.
+            (CommunicationChannel.Instagram, MessageAttachmentType.Voice) => mime.StartsWith("audio/", StringComparison.Ordinal) || mime == "video/webm",
             (CommunicationChannel.Telegram, MessageAttachmentType.Voice) => mime.StartsWith("audio/", StringComparison.Ordinal) || mime == "video/webm",
             _ => true,
         };

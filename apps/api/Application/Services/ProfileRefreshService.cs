@@ -17,6 +17,13 @@ public interface IProfileRefreshService
     // shows up in seconds instead of on the next periodic tick). Skips threads already fetched or deferred;
     // failures follow the same back-off rules, so the periodic job picks them up later.
     Task<bool> RefreshConversationAsync(string companyId, string conversationId, CancellationToken cancellationToken = default);
+
+    // Fetches the profile again when the last fetch is older than maxAge (used on every inbound message, so a
+    // photo or name the customer changed shows up with their next message). Respects a pending back-off.
+    Task<bool> RefreshIfStaleAsync(string companyId, string conversationId, TimeSpan maxAge, CancellationToken cancellationToken = default);
+
+    // Fetches the profile right now, whatever the schedule says (the "refresh profile" button).
+    Task<bool> RefreshNowAsync(string companyId, string conversationId, CancellationToken cancellationToken = default);
 }
 
 // Fetches the other party's public profile (name, username, avatar, verified badge) from the provider and
@@ -40,6 +47,10 @@ public class ProfileRefreshService(
     IChatEventPublisher? events = null) : IProfileRefreshService
 {
     public static readonly TimeSpan RefreshAfter = TimeSpan.FromDays(7);
+    // A profile without a photo is looked at again much sooner: people often add one after their first message.
+    public static readonly TimeSpan RefreshWithoutAvatarAfter = TimeSpan.FromHours(6);
+    // An inbound message refreshes a profile fetched longer ago than this.
+    public static readonly TimeSpan RefreshOnMessageAfter = TimeSpan.FromHours(1);
     private const long MaxAvatarBytes = 5 * 1024 * 1024;
     private const int MaxFailedAttempts = 8;
 
@@ -47,11 +58,14 @@ public class ProfileRefreshService(
     {
         var now = DateTime.UtcNow;
         var staleBefore = now - RefreshAfter;
+        var noAvatarStaleBefore = now - RefreshWithoutAvatarAfter;
 
         var due = await db.Conversations.IgnoreQueryFilters()
             .Where(c => (c.Channel == CommunicationChannel.Telegram || c.Channel == CommunicationChannel.Instagram)
                 && !c.IsArchived
-                && (c.ProfileFetchedAt == null || c.ProfileFetchedAt < staleBefore)
+                && (c.ProfileFetchedAt == null
+                    || c.ProfileFetchedAt < staleBefore
+                    || (c.AvatarStorageKey == null && c.ProfileFetchedAt < noAvatarStaleBefore))
                 && (c.ProfileNextAttemptAt == null || c.ProfileNextAttemptAt <= now))
             .OrderBy(c => c.ProfileFetchedAt ?? DateTime.MinValue)
             .Take(batchSize)
@@ -92,11 +106,31 @@ public class ProfileRefreshService(
                 && !c.IsArchived
                 && c.ProfileFetchedAt == null
                 && c.ProfileNextAttemptAt == null, cancellationToken);
-        if (conversation is null)
-        {
-            return false;
-        }
+        return conversation is not null && await RefreshGuardedAsync(conversation, cancellationToken);
+    }
 
+    public async Task<bool> RefreshIfStaleAsync(string companyId, string conversationId, TimeSpan maxAge, CancellationToken cancellationToken = default)
+    {
+        var now = DateTime.UtcNow;
+        var staleBefore = now - maxAge;
+        var conversation = await db.Conversations.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(c => c.Id == conversationId && c.CompanyId == companyId
+                && (c.Channel == CommunicationChannel.Telegram || c.Channel == CommunicationChannel.Instagram)
+                && (c.ProfileFetchedAt == null || c.ProfileFetchedAt < staleBefore)
+                && (c.ProfileNextAttemptAt == null || c.ProfileNextAttemptAt <= now), cancellationToken);
+        return conversation is not null && await RefreshGuardedAsync(conversation, cancellationToken);
+    }
+
+    public async Task<bool> RefreshNowAsync(string companyId, string conversationId, CancellationToken cancellationToken = default)
+    {
+        var conversation = await db.Conversations.IgnoreQueryFilters()
+            .FirstOrDefaultAsync(c => c.Id == conversationId && c.CompanyId == companyId
+                && (c.Channel == CommunicationChannel.Telegram || c.Channel == CommunicationChannel.Instagram), cancellationToken);
+        return conversation is not null && await RefreshGuardedAsync(conversation, cancellationToken);
+    }
+
+    private async Task<bool> RefreshGuardedAsync(Conversation conversation, CancellationToken cancellationToken)
+    {
         try
         {
             return await RefreshOneAsync(conversation, cancellationToken);

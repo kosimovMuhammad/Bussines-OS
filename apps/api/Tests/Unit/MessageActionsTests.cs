@@ -491,8 +491,9 @@ public class MessageActionsTests
         Assert.True(telegram.CanEditForCustomer && telegram.CanDeleteForCustomer && telegram.CanSendVoice && telegram.CanSendSticker);
         Assert.False(whatsApp.CanEditForCustomer || whatsApp.CanDeleteForCustomer);
         Assert.True(whatsApp.CanReact && whatsApp.HasMessagingWindow && whatsApp.CanSendVoice && whatsApp.CanSendSticker);
-        Assert.True(instagram.CanReact && instagram.HasMessagingWindow);
-        Assert.False(instagram.CanSendSticker || instagram.CanSendVoice || instagram.CanEditForCustomer);
+        // voice goes out as an M4A "audio" attachment; the Instagram API has no edit and no unsend
+        Assert.True(instagram.CanReact && instagram.HasMessagingWindow && instagram.CanSendVoice);
+        Assert.False(instagram.CanSendSticker || instagram.CanEditForCustomer || instagram.CanDeleteForCustomer);
         Assert.False(email.CanReact || email.CanDeleteForCustomer || email.HasMessagingWindow);
         Assert.All(new[] { telegram, whatsApp, instagram, email }, c => Assert.True(c.CanEditLocal && c.CanDeleteLocal));
     }

@@ -33,6 +33,21 @@ public partial class FfmpegAudioTranscoder(IConfiguration configuration, ILogger
         });
     }
 
+    public async Task<byte[]?> ToM4aAsync(byte[] input, CancellationToken cancellationToken = default)
+    {
+        if (ffmpeg.Value is not { } exe)
+        {
+            return null;
+        }
+
+        return await WithTempAsync(input, async (inPath, dir) =>
+        {
+            var outPath = Path.Combine(dir, "out.m4a");
+            var (code, _) = await RunAsync(exe, ["-y", "-i", inPath, "-vn", "-c:a", "aac", "-b:a", "64k", "-ar", "44100", "-ac", "1", "-movflags", "+faststart", outPath], cancellationToken);
+            return code == 0 && File.Exists(outPath) ? await File.ReadAllBytesAsync(outPath, cancellationToken) : null;
+        });
+    }
+
     public async Task<AudioInfo?> AnalyzeAsync(byte[] input, CancellationToken cancellationToken = default)
     {
         if (ffmpeg.Value is not { } exe)

@@ -5,6 +5,10 @@ public interface IFileStorageService
     string BuildKey(string companyId, string filename);
     string GetPresignedUploadUrl(string key, string mimeType);
     string GetPresignedDownloadUrl(string key);
+
+    // A download URL an OUTSIDE service can fetch (Meta pulls Instagram media from it). For S3 that is the
+    // presigned URL; local disk storage builds it on PUBLIC_URL (the tunnel), never on the request's localhost.
+    string GetExternalDownloadUrl(string key) => GetPresignedDownloadUrl(key);
     Task UploadAsync(string key, byte[] content, string mimeType, CancellationToken cancellationToken = default);
     Task DeleteAsync(string key, CancellationToken cancellationToken = default);
 

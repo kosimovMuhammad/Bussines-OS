@@ -324,7 +324,7 @@ public class ChannelGateway(
         var token = tokenCipher.Decrypt(account.EncryptedAccessToken);
 
         // Instagram has no caption: text goes first as its own message. The media is fetched by Meta from a
-        // time-limited download URL of our storage, so storage must be publicly reachable (S3), not local disk.
+        // download URL of our storage, so it must be publicly reachable (S3, or PUBLIC_URL in development).
         string? replyTo = message.ReplyToProviderMessageId;
         if (!string.IsNullOrWhiteSpace(message.Text))
         {
@@ -338,11 +338,26 @@ public class ChannelGateway(
         {
             MessageAttachmentType.Image => "image",
             MessageAttachmentType.Video => "video",
-            MessageAttachmentType.Audio => "audio",
+            MessageAttachmentType.Audio or MessageAttachmentType.Voice => "audio",
             _ => "file",
         };
-        return await instagram.SendAttachmentAsync(token, account.InstagramBusinessAccountId, igsid, type, storage.GetPresignedDownloadUrl(attachment.StorageKey), replyTo, cancellationToken);
+
+        var key = attachment.StorageKey;
+        if (attachment.Type == MessageAttachmentType.Voice && !IsInstagramAudio(attachment.MimeType))
+        {
+            // A browser recording is webm/ogg; Instagram only plays aac / m4a / wav / mp4 - convert and store a copy.
+            var (bytes, _, fileName) = await LoadAsync(attachment, cancellationToken);
+            var m4a = (transcoder.IsAvailable ? await transcoder.ToM4aAsync(bytes, cancellationToken) : null)
+                ?? throw new CodedAppException("voice_transcoder_unavailable", "Instagram voice messages must be M4A and the server could not convert this recording (ffmpeg missing or failed).", 422);
+            key = storage.BuildKey(conversation.CompanyId, "out-" + ChannelMediaRules.SafeFileName(Path.ChangeExtension(fileName, ".m4a")));
+            await storage.UploadAsync(key, m4a, "audio/mp4", cancellationToken);
+        }
+
+        return await instagram.SendAttachmentAsync(token, account.InstagramBusinessAccountId, igsid, type, storage.GetExternalDownloadUrl(key), replyTo, cancellationToken);
     }
+
+    private static bool IsInstagramAudio(string mime) =>
+        ChannelMediaRules.Normalize(mime) is "audio/aac" or "audio/mp4" or "audio/x-m4a" or "audio/m4a" or "audio/wav" or "audio/x-wav";
 
     private async Task<(byte[] Bytes, string Mime, string FileName)> LoadAsync(OutboundAttachment attachment, CancellationToken cancellationToken)
     {

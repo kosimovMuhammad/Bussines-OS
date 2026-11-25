@@ -662,9 +662,14 @@ public class InstagramService(
             return;
         }
 
+        // New threads, and threads whose profile was fetched over an hour ago: the customer may have changed
+        // their photo or name since (a first message is often sent before a photo is set).
+        var staleBefore = DateTime.UtcNow - ProfileRefreshService.RefreshOnMessageAfter;
         var threads = created
             .Select(c => c.Communication.Conversation)
-            .Where(c => c is { ProfileFetchedAt: null, ProfileNextAttemptAt: null })
+            .Where(c => c is not null
+                && (c.ProfileFetchedAt is null || c.ProfileFetchedAt < staleBefore)
+                && (c.ProfileNextAttemptAt is null || c.ProfileNextAttemptAt <= DateTime.UtcNow))
             .Select(c => (c!.CompanyId, c.Id))
             .Distinct()
             .ToList();
@@ -672,7 +677,8 @@ public class InstagramService(
         foreach (var (companyId, conversationId) in threads)
         {
             await backgroundQueue.QueueAsync((services, ct) => new ValueTask(
-                services.GetRequiredService<IProfileRefreshService>().RefreshConversationAsync(companyId, conversationId, ct)));
+                services.GetRequiredService<IProfileRefreshService>()
+                    .RefreshIfStaleAsync(companyId, conversationId, ProfileRefreshService.RefreshOnMessageAfter, ct)));
         }
     }
 

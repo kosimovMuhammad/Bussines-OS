@@ -9,7 +9,7 @@ What each provider's API lets the CRM do. The same data is served by
 |---|---|---|---|---|---|---|---|
 | **Telegram** | yes | yes | **yes** (`editMessageText` / `editMessageCaption`) | **yes** (`deleteMessage`, only < 48 h) | **yes** (`setMessageReaction`, one reaction per message for the bot) | **yes** (`sendSticker` WEBP/TGS/WEBM) | **yes** (`sendVoice`, OGG/Opus) |
 | **WhatsApp** | yes | yes | **no** (no edit API) | **no** (no revoke API) | **yes**, but only to messages *received* from the customer (`type: reaction`) | **yes** (`type: sticker`, WebP) | **yes** (`type: audio`, `voice: true`, OGG/Opus) |
-| **Instagram** | yes | yes | **no** (not documented) | **no** (not documented) | **yes** (`sender_action: react` / `unreact`) | **no** (only `like_heart`) | **no** (only plain `audio` attachments) |
+| **Instagram** | yes | yes | **no** (not documented) | **no** (not documented) | **yes** (`sender_action: react` / `unreact`) | **no** (only `like_heart`) | **as audio** (browser recordings are converted to M4A with ffmpeg and sent as a plain `audio` attachment; no voice-note bubble) |
 | **Email** | yes | yes | no | no | no | no | no |
 | **SMS** | yes | yes | no | no | no | no | no |
 | Notes / calls | yes | yes | n/a | n/a | no | no | no |

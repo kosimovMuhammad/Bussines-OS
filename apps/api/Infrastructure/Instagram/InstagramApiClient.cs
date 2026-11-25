@@ -278,9 +278,10 @@ public class InstagramApiClient(IHttpClientFactory httpClientFactory, IConfigura
 
     public async Task<string?> SendAttachmentAsync(string accessToken, string igUserId, string recipientIgsid, string type, string url, string? replyToMid, CancellationToken cancellationToken = default)
     {
-        // Docs: images use "attachments" (plural, up to 10), the other kinds use a singular "attachment".
+        // Docs: images use "attachments" (plural, an ARRAY of up to 10), the other kinds use a singular
+        // "attachment". A bare object here is rejected: "message[attachments][0] must be a valid json object".
         object message = type == "image"
-            ? new { attachments = new { type, payload = new { url } } }
+            ? new { attachments = new[] { new { type, payload = new { url } } } }
             : new { attachment = new { type, payload = new { url } } };
         object payload = replyToMid is null
             ? new { recipient = new { id = recipientIgsid }, message }

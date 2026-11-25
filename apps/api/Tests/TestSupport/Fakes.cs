@@ -596,6 +596,14 @@ public class FakeAudioTranscoder : IAudioTranscoder
         return Task.FromResult<byte[]?>(IsAvailable ? [0x4f, 0x67, 0x67, 0x53] : null);
     }
 
+    public int ConvertedToM4a { get; private set; }
+
+    public Task<byte[]?> ToM4aAsync(byte[] input, CancellationToken cancellationToken = default)
+    {
+        ConvertedToM4a++;
+        return Task.FromResult<byte[]?>(IsAvailable ? [0, 0, 0, 0x20, 0x66, 0x74, 0x79, 0x70, 0x4D, 0x34, 0x41, 0x20] : null);
+    }
+
     public Task<AudioInfo?> AnalyzeAsync(byte[] input, CancellationToken cancellationToken = default) =>
         Task.FromResult<AudioInfo?>(IsAvailable ? new AudioInfo(7, Convert.ToBase64String(new byte[64])) : null);
 }
