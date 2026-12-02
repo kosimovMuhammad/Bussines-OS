@@ -687,7 +687,8 @@ public class MessageActionsService(
     {
         CodedAppException coded => coded.Code,
         ExternalServiceException { IsTimeout: true } => "provider_unavailable",
-        ExternalServiceException { ProviderStatusCode: 401 or 403 } => "provider_unauthorized",
+        ExternalServiceException ext when ProviderErrors.IsOutsideWindow(ext) => "outside_messaging_window",
+        ExternalServiceException ext when ProviderErrors.IsUnauthorized(ext) => "provider_unauthorized",
         ExternalServiceException { ProviderStatusCode: 429 } => "provider_rate_limited",
         ExternalServiceException => "provider_rejected",
         NotFoundException => "not_found",

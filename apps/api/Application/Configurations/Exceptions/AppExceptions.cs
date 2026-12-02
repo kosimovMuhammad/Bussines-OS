@@ -17,6 +17,8 @@ public class UnauthorizedAppException(string message) : Exception(message);
 public class ExternalServiceException(string message) : Exception(message)
 {
     public int? ProviderStatusCode { get; init; }
+    /// <summary>The provider's own error code (Meta: error.code), when it sent one.</summary>
+    public string? ProviderErrorCode { get; init; }
     public int? RetryAfterSeconds { get; init; }
     public bool IsTimeout { get; init; }
 }

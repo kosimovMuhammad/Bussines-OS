@@ -1,0 +1,56 @@
+# Render Blueprint: the API (Docker, apps/api) and its PostgreSQL database.
+# Render → New → Blueprint → pick this repository. Values marked "sync: false" are asked for once in the
+# Render dashboard (they are secrets and never live in git).
+databases:
+  - name: businessos-db
+    plan: free
+    databaseName: businessos
+    user: businessos
+
+services:
+  - type: web
+    name: businessos-api
+    runtime: docker
+    plan: free
+    rootDir: apps/api
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /health/live
+    autoDeploy: true
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ASPNETCORE_URLS
+        value: http://0.0.0.0:8080
+      - key: APPLY_MIGRATIONS_ON_STARTUP
+        value: "true"
+      - key: ConnectionStrings__DefaultConnection
+        fromDatabase:
+          name: businessos-db
+          property: connectionString
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      # Encrypts stored channel tokens; generated once by Render. Changing it later makes them unreadable.
+      - key: ENCRYPTION_KEY
+        generateValue: true
+      # Required at startup (Gmail OAuth); from Google Cloud Console → Credentials.
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: PUBLIC_URL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: COOKIE_SAMESITE
+        value: None
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

@@ -40,7 +40,8 @@ public static class ConversationWriter
         CancellationToken cancellationToken)
     {
         var thread = externalThreadId;
-        var found = await FindAsync(db, companyId, channel, channelAccountId, thread, cancellationToken);
+        var found = await FindAsync(db, companyId, channel, channelAccountId, thread, cancellationToken)
+                    ?? await AdoptUnattributedAsync(db, companyId, channel, channelAccountId, thread, cancellationToken);
 
         if (found is not null)
         {
@@ -105,6 +106,20 @@ public static class ConversationWriter
                 if (existing.ContactId is null)
                 {
                     existing.ContactId = contactId;
+                }
+
+                // A chat opened before its account was known (empty / "legacy" account) is moved onto the
+                // account that actually sends now - otherwise the customer's reply, which arrives on that
+                // account, would not find it and would start a second chat.
+                if (IsUnattributed(existing.ChannelAccountId) && !IsUnattributed(channelAccountId) && existing.ExternalThreadId == externalThreadId)
+                {
+                    var real = await FindAsync(db, companyId, channel, channelAccountId, externalThreadId, cancellationToken);
+                    if (real is not null && real.Id != existing.Id)
+                    {
+                        return real;
+                    }
+
+                    existing.ChannelAccountId = channelAccountId;
                 }
 
                 return existing;
@@ -193,6 +208,31 @@ public static class ConversationWriter
         await db.InstagramAccounts.IgnoreQueryFilters().Where(a => a.CompanyId == companyId)
             .OrderByDescending(a => a.IsActive).ThenBy(a => a.CreatedAt).ThenBy(a => a.Id)
             .Select(a => a.Id).FirstOrDefaultAsync(cancellationToken) ?? LegacyAccount;
+
+    private static bool IsUnattributed(string? accountId) => string.IsNullOrEmpty(accountId) || accountId == LegacyAccount;
+
+    // The same thread stored without a known account (empty or "legacy"): it is the same chat, so it is
+    // taken over by the account the message really came through instead of opening a second one.
+    private static async Task<Conversation?> AdoptUnattributedAsync(
+        IAppDbContext db, string companyId, CommunicationChannel channel, string channelAccountId, string thread, CancellationToken cancellationToken)
+    {
+        if (IsUnattributed(channelAccountId) || channel is CommunicationChannel.ManualNote)
+        {
+            return null;
+        }
+
+        var orphan = db.Conversations.Local.FirstOrDefault(c => c.CompanyId == companyId && c.Channel == channel && c.ExternalThreadId == thread
+                                                                 && (c.ChannelAccountId == "" || c.ChannelAccountId == LegacyAccount))
+            ?? await db.Conversations.IgnoreQueryFilters().FirstOrDefaultAsync(
+                c => c.CompanyId == companyId && c.Channel == channel && c.ExternalThreadId == thread
+                     && (c.ChannelAccountId == "" || c.ChannelAccountId == LegacyAccount), cancellationToken);
+        if (orphan is not null)
+        {
+            orphan.ChannelAccountId = channelAccountId;
+        }
+
+        return orphan;
+    }
 
     private static async Task<Conversation?> FindAsync(
         IAppDbContext db, string companyId, CommunicationChannel channel, string channelAccountId, string thread, CancellationToken cancellationToken) =>

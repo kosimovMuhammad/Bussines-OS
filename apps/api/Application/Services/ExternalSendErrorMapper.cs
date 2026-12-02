@@ -17,7 +17,12 @@ public static class ExternalSendErrorMapper
             return new ServiceUnavailableException("Service temporarily unavailable, try again");
         }
 
-        if (ex.ProviderStatusCode is 401 or 403)
+        if (ProviderErrors.IsOutsideWindow(ex))
+        {
+            return new CodedAppException("outside_messaging_window", $"{channel} allows replies only within 24 hours of the customer's last message.", 422);
+        }
+
+        if (ProviderErrors.IsUnauthorized(ex))
         {
             // 422 provider_unauthorized, never 401 (see ProviderUnauthorizedException).
             return new ProviderUnauthorizedException(channel);

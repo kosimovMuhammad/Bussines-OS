@@ -43,7 +43,7 @@ public static class DependencyInjection
         {
             var connectionString = configuration.GetConnectionString("DefaultConnection")
                 ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is not configured");
-            options.UseNpgsql(connectionString);
+            options.UseNpgsql(PostgresConnectionString.Normalize(connectionString));
             // 10622: child rows (AiSummary, RefreshToken, WorkflowAction, ...) are reached through
             // a tenant-filtered parent and never queried across tenants, so the "required end of a
             // relationship has a query filter" warning is expected noise here.

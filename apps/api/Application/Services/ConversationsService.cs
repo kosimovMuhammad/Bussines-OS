@@ -459,7 +459,27 @@ public class ConversationsService(
                 var link = await db.TelegramChatLinks.IgnoreQueryFilters()
                     .Where(l => l.CompanyId == companyId && l.ContactId == contactId)
                     .OrderByDescending(l => l.LinkedAt ?? l.CreatedAt).FirstOrDefaultAsync(cancellationToken);
-                return link is null ? null : (link.TelegramAccountId, link.ChatId.ToString());
+                if (link is null)
+                {
+                    return null;
+                }
+
+                // A link from before per-bot links (empty / "legacy" account) or of a bot that was removed:
+                // the chat goes on through the bot that is connected now, the one the reply will arrive on.
+                var linkBotActive = !string.IsNullOrEmpty(link.TelegramAccountId) && await db.TelegramAccounts.IgnoreQueryFilters()
+                    .AnyAsync(a => a.Id == link.TelegramAccountId && a.CompanyId == companyId && a.IsActive, cancellationToken);
+                if (!linkBotActive)
+                {
+                    var bot = await db.TelegramAccounts.IgnoreQueryFilters()
+                        .Where(a => a.CompanyId == companyId && a.IsActive).OrderByDescending(a => a.CreatedAt)
+                        .Select(a => a.Id).FirstOrDefaultAsync(cancellationToken);
+                    if (bot is not null)
+                    {
+                        link.TelegramAccountId = bot;
+                    }
+                }
+
+                return (link.TelegramAccountId, link.ChatId.ToString());
             }
             case CommunicationChannel.Instagram:
             {

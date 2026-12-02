@@ -371,6 +371,7 @@ public class InstagramApiClient(IHttpClientFactory httpClientFactory, IConfigura
         throw new ExternalServiceException(errorMessage ?? $"Instagram API request '{method}' failed: {statusCode}")
         {
             ProviderStatusCode = (int)statusCode,
+            ProviderErrorCode = errorCode,
             RetryAfterSeconds = retryAfter is { } delta ? (int)delta.TotalSeconds : null,
         };
     }
