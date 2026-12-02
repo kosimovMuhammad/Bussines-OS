@@ -35,6 +35,20 @@ var devLogPath = builder.AddDevFileLogging();
 builder.Services.Configure<HostOptions>(options =>
     options.BackgroundServiceExceptionBehavior = BackgroundServiceExceptionBehavior.Ignore);
 
+// Hosting platforms (Render, Heroku, Railway): the database comes as DATABASE_URL and the port to listen
+// on as PORT. Both are only fallbacks - an explicit ConnectionStrings__DefaultConnection / ASPNETCORE_URLS wins.
+if (string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("DefaultConnection"))
+    && !string.IsNullOrWhiteSpace(builder.Configuration["DATABASE_URL"]))
+{
+    builder.Configuration["ConnectionStrings:DefaultConnection"] = builder.Configuration["DATABASE_URL"];
+}
+
+if (int.TryParse(Environment.GetEnvironmentVariable("PORT"), out var platformPort)
+    && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ASPNETCORE_URLS")))
+{
+    builder.WebHost.UseUrls($"http://0.0.0.0:{platformPort}");
+}
+
 ValidateRequiredConfiguration(builder.Configuration);
 
 var corsOrigins = BuildCorsOrigins(builder.Configuration, builder.Environment);
