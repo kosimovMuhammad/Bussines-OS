@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Npgsql;
 
 namespace BusinessOS.Infrastructure.Data;
@@ -5,9 +6,32 @@ namespace BusinessOS.Infrastructure.Data;
 // Hosting platforms (Render, Heroku, Railway) hand out the database as a URL
 // ("postgresql://user:password@host:5432/db?sslmode=require"), while Npgsql wants key=value pairs.
 // A URL is converted; anything else is passed through unchanged.
-public static class PostgresConnectionString
+public static partial class PostgresConnectionString
 {
-    public static string Normalize(string value)
+    // DATABASE_SCHEMA puts every table into its own Postgres schema, so a database that already
+    // holds another app's tables in "public" can be reused without touching them. "public" stays
+    // on the search path only so extensions installed there (pg_trgm) are still found.
+    public static string? ValidateSchema(string? schema)
+    {
+        if (string.IsNullOrWhiteSpace(schema)) return null;
+        schema = schema.Trim();
+        return SchemaName().IsMatch(schema)
+            ? schema
+            : throw new InvalidOperationException("DATABASE_SCHEMA must be lowercase letters, digits or _ and start with a letter or _");
+    }
+
+    public static string Normalize(string value, string? schema = null)
+    {
+        var connectionString = ToKeyValue(value);
+        schema = ValidateSchema(schema);
+        if (schema is null) return connectionString;
+        return new NpgsqlConnectionStringBuilder(connectionString) { SearchPath = $"{schema},public" }.ConnectionString;
+    }
+
+    [GeneratedRegex("^[a-z_][a-z0-9_]{0,62}$")]
+    private static partial Regex SchemaName();
+
+    private static string ToKeyValue(string value)
     {
         if (!value.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase)
             && !value.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
