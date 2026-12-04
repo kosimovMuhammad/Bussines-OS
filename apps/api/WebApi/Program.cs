@@ -222,6 +222,19 @@ if (app.Configuration.GetValue<bool>("APPLY_MIGRATIONS_ON_STARTUP"))
 {
     await using var migrationScope = app.Services.CreateAsyncScope();
     var migrationDb = migrationScope.ServiceProvider.GetRequiredService<BusinessOS.Infrastructure.Data.DataContext>();
+    // With DATABASE_SCHEMA the schema and its history table are created up front. EF's own check finds an old
+    // "__EFMigrationsHistory" in "public" and skips both, and the tables would then land in "public".
+    var dbSchema = BusinessOS.Infrastructure.Data.PostgresConnectionString.ValidateSchema(app.Configuration["DATABASE_SCHEMA"]);
+    if (dbSchema is not null)
+    {
+        app.Logger.LogInformation("APPLY_MIGRATIONS_ON_STARTUP: using database schema {Schema}", dbSchema);
+        // dbSchema is validated to [a-z0-9_], so it is safe inside a quoted identifier
+#pragma warning disable EF1002
+        await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.ExecuteSqlRawAsync(migrationDb.Database,
+            $"CREATE SCHEMA IF NOT EXISTS \"{dbSchema}\"; " +
+            $"CREATE TABLE IF NOT EXISTS \"{dbSchema}\".\"__EFMigrationsHistory\" (\"MigrationId\" character varying(150) NOT NULL, \"ProductVersion\" character varying(32) NOT NULL, CONSTRAINT \"PK___EFMigrationsHistory\" PRIMARY KEY (\"MigrationId\"));");
+#pragma warning restore EF1002
+    }
     app.Logger.LogInformation("APPLY_MIGRATIONS_ON_STARTUP: applying pending migrations");
     await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(migrationDb.Database);
 }
