@@ -48,6 +48,7 @@ public static class DependencyInjection
             {
                 if (schema is not null) npgsql.MigrationsHistoryTable("__EFMigrationsHistory", schema);
             });
+            if (schema is not null) options.AddInterceptors(new SearchPathConnectionInterceptor(schema));
             // 10622: child rows (AiSummary, RefreshToken, WorkflowAction, ...) are reached through
             // a tenant-filtered parent and never queried across tenants, so the "required end of a
             // relationship has a query filter" warning is expected noise here.
