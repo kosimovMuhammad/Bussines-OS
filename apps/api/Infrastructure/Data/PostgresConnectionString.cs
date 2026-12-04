@@ -25,8 +25,19 @@ public static partial class PostgresConnectionString
         var connectionString = ToKeyValue(value);
         schema = ValidateSchema(schema);
         if (schema is null) return connectionString;
-        return new NpgsqlConnectionStringBuilder(connectionString) { SearchPath = $"{schema},public" }.ConnectionString;
+        var builder = new NpgsqlConnectionStringBuilder(connectionString) { SearchPath = $"{schema},public" };
+        // Neon's pooled endpoint ("ep-x-pooler.region.aws.neon.tech") runs PgBouncer in transaction mode:
+        // it drops the search_path start-up option and does not keep SET between transactions, so tables
+        // would land in "public". The same endpoint without "-pooler" is a direct connection.
+        if (builder.Host is { } host && host.EndsWith(".neon.tech", StringComparison.OrdinalIgnoreCase))
+        {
+            builder.Host = NeonPooler().Replace(host, "$1");
+        }
+        return builder.ConnectionString;
     }
+
+    [GeneratedRegex(@"^([^.]+)-pooler(?=\.)", RegexOptions.IgnoreCase)]
+    private static partial Regex NeonPooler();
 
     [GeneratedRegex("^[a-z_][a-z0-9_]{0,62}$")]
     private static partial Regex SchemaName();
