@@ -47,7 +47,9 @@ public static class DependencyInjection
             options.UseNpgsql(PostgresConnectionString.Normalize(connectionString, schema), npgsql =>
             {
                 if (schema is not null) npgsql.MigrationsHistoryTable("__EFMigrationsHistory", schema);
-            });            // 10622: child rows (AiSummary, RefreshToken, WorkflowAction, ...) are reached through
+            });
+            // Neon's proxy drops the search_path start-up option, so it is also SET on every opened connection
+            if (schema is not null) options.AddInterceptors(new SearchPathConnectionInterceptor(schema));            // 10622: child rows (AiSummary, RefreshToken, WorkflowAction, ...) are reached through
             // a tenant-filtered parent and never queried across tenants, so the "required end of a
             // relationship has a query filter" warning is expected noise here.
             options.ConfigureWarnings(w => w.Ignore(CoreEventId.PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning));

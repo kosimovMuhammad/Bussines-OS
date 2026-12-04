@@ -235,14 +235,14 @@ if (app.Configuration.GetValue<bool>("APPLY_MIGRATIONS_ON_STARTUP"))
             $"CREATE SCHEMA IF NOT EXISTS \"{dbSchema}\"; " +
             $"CREATE TABLE IF NOT EXISTS \"{dbSchema}\".\"__EFMigrationsHistory\" (\"MigrationId\" character varying(150) NOT NULL, \"ProductVersion\" character varying(32) NOT NULL, CONSTRAINT \"PK___EFMigrationsHistory\" PRIMARY KEY (\"MigrationId\"));");
 #pragma warning restore EF1002
-        var conn = migrationDb.Database.GetDbConnection();
-        await conn.OpenAsync();
-        await using (var probe = conn.CreateCommand())
+        // opened through EF so the connection interceptors run, exactly as for the migrations below
+        await migrationDb.Database.OpenConnectionAsync();
+        await using (var probe = migrationDb.Database.GetDbConnection().CreateCommand())
         {
             probe.CommandText = "select coalesce(current_schema(), '<none>') || ' | ' || current_setting('search_path')";
             app.Logger.LogInformation("APPLY_MIGRATIONS_ON_STARTUP: current schema | search_path = {SearchPath}", await probe.ExecuteScalarAsync());
         }
-        await conn.CloseAsync();
+        await migrationDb.Database.CloseConnectionAsync();
     }
     app.Logger.LogInformation("APPLY_MIGRATIONS_ON_STARTUP: applying pending migrations");
     await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.MigrateAsync(migrationDb.Database);
