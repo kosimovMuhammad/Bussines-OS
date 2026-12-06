@@ -289,39 +289,63 @@ public class AuthServiceTests
     }
 
     [Fact]
-    public async Task LoginWithCode_WrongExpiredOrNotInvited_Throws()
+    public async Task LoginWithCode_WrongExpiredOrNotAllowed_Throws()
     {
         using var s = Create();
         var invited = await AddUserAsync(s, UserStatus.Invited, "inv@acme.tj", null);
         await SetCodeAsync(s, invited, "654321", TimeSpan.FromMinutes(5));
         var expired = await AddUserAsync(s, UserStatus.Invited, "exp@acme.tj", null);
         await SetCodeAsync(s, expired, "654321", TimeSpan.FromMinutes(-1));
-        var active = await AddUserAsync(s, UserStatus.Active, "act@acme.tj");
-        await SetCodeAsync(s, active, "654321", TimeSpan.FromMinutes(5));
+        var pending = await AddUserAsync(s, UserStatus.PendingVerification, "pend@acme.tj");
+        await SetCodeAsync(s, pending, "654321", TimeSpan.FromMinutes(5));
+        var suspended = await AddUserAsync(s, UserStatus.Suspended, "susp@acme.tj");
+        await SetCodeAsync(s, suspended, "654321", TimeSpan.FromMinutes(5));
 
         await Assert.ThrowsAsync<UnauthorizedAppException>(() => s.Service.LoginWithCodeAsync(new LoginWithCodeRequest(invited.Email, "111111")));
         await Assert.ThrowsAsync<UnauthorizedAppException>(() => s.Service.LoginWithCodeAsync(new LoginWithCodeRequest(expired.Email, "654321")));
-        await Assert.ThrowsAsync<UnauthorizedAppException>(() => s.Service.LoginWithCodeAsync(new LoginWithCodeRequest(active.Email, "654321")));
+        await Assert.ThrowsAsync<UnauthorizedAppException>(() => s.Service.LoginWithCodeAsync(new LoginWithCodeRequest(pending.Email, "654321")));
+        await Assert.ThrowsAsync<UnauthorizedAppException>(() => s.Service.LoginWithCodeAsync(new LoginWithCodeRequest(suspended.Email, "654321")));
         await Assert.ThrowsAsync<UnauthorizedAppException>(() => s.Service.LoginWithCodeAsync(new LoginWithCodeRequest("ghost@x.tj", "654321")));
+    }
+
+    [Fact]
+    public async Task LoginWithCode_ActiveUser_SignsInOnceAndStaysActive()
+    {
+        using var s = Create();
+        var active = await AddUserAsync(s, UserStatus.Active, "act@acme.tj");
+        await SetCodeAsync(s, active, "654321", TimeSpan.FromMinutes(5));
+
+        var tokens = await s.Service.LoginWithCodeAsync(new LoginWithCodeRequest(active.Email, "654321"));
+
+        Assert.False(string.IsNullOrEmpty(tokens.AccessToken));
+        Assert.Equal(UserStatus.Active, active.Status);
+        Assert.Null(active.EmailVerificationCodeHash);
+        // the code is single-use
+        await Assert.ThrowsAsync<UnauthorizedAppException>(() => s.Service.LoginWithCodeAsync(new LoginWithCodeRequest(active.Email, "654321")));
     }
 
     // ---------- ResendInviteCode ----------
 
     [Fact]
-    public async Task ResendInviteCode_Invited_RefreshesCode_OthersGetSameResponse()
+    public async Task ResendInviteCode_InvitedAndActiveGetCode_OthersGetSameResponse()
     {
         using var s = Create();
         var invited = await AddUserAsync(s, UserStatus.Invited, "inv@acme.tj", null);
         var active = await AddUserAsync(s, UserStatus.Active, "act@acme.tj");
+        var pending = await AddUserAsync(s, UserStatus.PendingVerification, "pend@acme.tj");
 
         var r1 = await s.Service.ResendInviteCodeAsync(new ResendInviteCodeRequest(invited.Email));
         var r2 = await s.Service.ResendInviteCodeAsync(new ResendInviteCodeRequest(active.Email));
         var r3 = await s.Service.ResendInviteCodeAsync(new ResendInviteCodeRequest("ghost@x.tj"));
+        var r4 = await s.Service.ResendInviteCodeAsync(new ResendInviteCodeRequest(pending.Email));
 
-        Assert.True(r1.RequiresVerification && r2.RequiresVerification && r3.RequiresVerification);
+        Assert.True(r1.RequiresVerification && r2.RequiresVerification && r3.RequiresVerification && r4.RequiresVerification);
         Assert.NotNull(invited.EmailVerificationCodeHash);
         Assert.True(invited.EmailVerificationCodeExpiresAt > DateTime.UtcNow);
-        Assert.Null(active.EmailVerificationCodeHash);
+        // an active user's sign-in code is short-lived
+        Assert.NotNull(active.EmailVerificationCodeHash);
+        Assert.True(active.EmailVerificationCodeExpiresAt <= DateTime.UtcNow.AddMinutes(15));
+        Assert.Null(pending.EmailVerificationCodeHash);
     }
 
     // ---------- Refresh ----------

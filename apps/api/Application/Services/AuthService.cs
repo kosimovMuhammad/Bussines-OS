@@ -188,10 +188,13 @@ public class AuthService(
     public async Task<AuthTokens> LoginWithCodeAsync(LoginWithCodeRequest request, string? ipAddress = null, string? userAgent = null, CancellationToken cancellationToken = default)
     {
         var user = await db.Users.SingleOrDefaultAsync(u => u.Email == request.Email, cancellationToken);
-        if (user is null || user.Status != UserStatus.Invited || user.EmailVerificationCodeHash is null)
+        // Invited users activate their account with the invite code; active users can sign in with a
+        // one-time code mailed by ResendInviteCodeAsync instead of their password.
+        if (user is null || user.Status is not (UserStatus.Invited or UserStatus.Active) || user.EmailVerificationCodeHash is null)
         {
             throw new UnauthorizedAppException("Invalid or expired code");
         }
+        var wasInvited = user.Status == UserStatus.Invited;
 
         if (user.EmailVerificationCodeExpiresAt is null || user.EmailVerificationCodeExpiresAt < DateTime.UtcNow)
         {
@@ -219,7 +222,7 @@ public class AuthService(
         user.InviteCodeFailedAttempts = 0;
         user.LastLoginAt = DateTime.UtcNow;
 
-        auditLog.Log(user.CompanyId, user.Id, "security.invite_login", "User", user.Id, ipAddress: ipAddress, userAgent: userAgent);
+        auditLog.Log(user.CompanyId, user.Id, wasInvited ? "security.invite_login" : "security.code_login", "User", user.Id, ipAddress: ipAddress, userAgent: userAgent);
 
         return await IssueTokensAsync(user, cancellationToken, ipAddress, userAgent);
     }
@@ -227,10 +230,29 @@ public class AuthService(
     public async Task<RegistrationPendingDto> ResendInviteCodeAsync(ResendInviteCodeRequest request, CancellationToken cancellationToken = default)
     {
         var user = await db.Users.SingleOrDefaultAsync(u => u.Email == request.Email, cancellationToken);
-        if (user is null || user.Status != UserStatus.Invited)
+        if (user is null || user.Status is not (UserStatus.Invited or UserStatus.Active))
         {
             // Don't reveal whether the account exists/is already active - same response either way.
             return new RegistrationPendingDto(request.Email, true);
+        }
+
+        if (user.Status == UserStatus.Active)
+        {
+            // sign-in code for an existing account: short-lived, mailed like the sign-up code
+            var loginCode = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+            user.EmailVerificationCodeHash = await passwordHasher.HashAsync(loginCode);
+            user.EmailVerificationCodeExpiresAt = DateTime.UtcNow.Add(VerificationCodeLifetime);
+            user.InviteCodeFailedAttempts = 0;
+            await db.SaveChangesAsync(cancellationToken);
+
+            var activeEmail = user.Email;
+            var activeName = user.Name;
+            await backgroundQueue.QueueAsync(async (sp, ct) =>
+            {
+                var mail = sp.GetRequiredService<IMailService>();
+                await mail.SendVerificationCodeEmailAsync(activeEmail, activeName, loginCode, ct);
+            });
+            return new RegistrationPendingDto(user.Email, true);
         }
 
         var company = await db.Companies.SingleOrDefaultAsync(c => c.Id == user.CompanyId, cancellationToken);
