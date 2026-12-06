@@ -90,8 +90,19 @@ public class SmtpMailService(IConfiguration configuration, ILogger<SmtpMailServi
         await SendAsync(settings.Value, message, cancellationToken);
     }
 
+    // Brevo's HTTPS API is used when BREVO_API_KEY is set. Hosts such as Render's free tier block outgoing
+    // SMTP ports (25/465/587), so SMTP times out there while HTTPS works.
+    private static readonly HttpClient BrevoClient = new() { BaseAddress = new Uri("https://api.brevo.com/"), Timeout = TimeSpan.FromSeconds(30) };
+
     private async Task SendAsync(SmtpSettings settings, MimeMessage message, CancellationToken cancellationToken)
     {
+        var brevoKey = configuration["BREVO_API_KEY"];
+        if (!string.IsNullOrWhiteSpace(brevoKey))
+        {
+            await SendViaBrevoAsync(brevoKey.Trim(), message, cancellationToken);
+            return;
+        }
+
         using var client = new SmtpClient();
         await client.ConnectAsync(settings.Host, settings.Port, settings.UseSsl ? SecureSocketOptions.StartTlsWhenAvailable : SecureSocketOptions.Auto, cancellationToken);
 
@@ -104,11 +115,37 @@ public class SmtpMailService(IConfiguration configuration, ILogger<SmtpMailServi
         await client.DisconnectAsync(true, cancellationToken);
     }
 
+    private static async Task SendViaBrevoAsync(string apiKey, MimeMessage message, CancellationToken cancellationToken)
+    {
+        var from = message.From.Mailboxes.First();
+        var payload = new
+        {
+            sender = new { name = from.Name, email = from.Address },
+            to = message.To.Mailboxes.Select(m => new { email = m.Address }).ToArray(),
+            subject = message.Subject,
+            htmlContent = message.HtmlBody ?? message.TextBody ?? string.Empty,
+        };
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "v3/smtp/email")
+        {
+            Content = System.Net.Http.Json.JsonContent.Create(payload),
+        };
+        request.Headers.Add("api-key", apiKey);
+        request.Headers.Accept.ParseAdd("application/json");
+
+        using var response = await BrevoClient.SendAsync(request, cancellationToken);
+        if (!response.IsSuccessStatusCode)
+        {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            throw new InvalidOperationException($"Brevo rejected the email: {(int)response.StatusCode} {body}");
+        }
+    }
+
     private SmtpSettings? ReadSettings()
     {
         var section = configuration.GetSection("EmailSettings");
         var host = section["Smtp:Host"];
-        if (string.IsNullOrEmpty(host))
+        if (string.IsNullOrEmpty(host) && string.IsNullOrWhiteSpace(configuration["BREVO_API_KEY"]))
         {
             return null;
         }
@@ -116,14 +153,16 @@ public class SmtpMailService(IConfiguration configuration, ILogger<SmtpMailServi
         var port = int.TryParse(section["Smtp:Port"], out var parsedPort) ? parsedPort : 587;
         var useSsl = !bool.TryParse(section["Smtp:UseSsl"], out var parsedUseSsl) || parsedUseSsl;
 
+        var senderEmail = section["Sender:Email"];
+        var senderName = section["Sender:Name"];
         return new SmtpSettings(
-            host,
+            host ?? string.Empty,
             port,
             useSsl,
             section["Credentials:Username"],
             section["Credentials:Password"],
-            section["Sender:Email"] ?? "no-reply@businessos.local",
-            section["Sender:Name"] ?? "BusinessOS");
+            string.IsNullOrWhiteSpace(senderEmail) ? "no-reply@businessos.local" : senderEmail,
+            string.IsNullOrWhiteSpace(senderName) ? "BusinessOS" : senderName);
     }
 
     private readonly record struct SmtpSettings(string Host, int Port, bool UseSsl, string? Username, string? Password, string FromEmail, string FromName);
