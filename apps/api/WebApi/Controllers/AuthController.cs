@@ -23,6 +23,8 @@ public class AuthController(
     IValidator<VerifyEmailRequest> verifyEmailValidator,
     IValidator<ResendVerificationRequest> resendVerificationValidator,
     IValidator<ResendInviteCodeRequest> resendInviteCodeValidator,
+    IValidator<ForgotPasswordRequest> forgotPasswordValidator,
+    IValidator<ResetPasswordRequest> resetPasswordValidator,
     IWebHostEnvironment env,
     IConfiguration configuration) : ControllerBase
 {
@@ -107,6 +109,27 @@ public class AuthController(
         await resendInviteCodeValidator.ValidateAndThrowAppAsync(request, ct);
         var pending = await authService.ResendInviteCodeAsync(request, ct);
         return Ok(pending);
+    }
+
+    [HttpPost("forgot-password")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    [ProducesResponseType<RegistrationPendingDto>(StatusCodes.Status200OK)]
+    public async Task<IActionResult> ForgotPassword(ForgotPasswordRequest request, CancellationToken ct)
+    {
+        await forgotPasswordValidator.ValidateAndThrowAppAsync(request, ct);
+        return Ok(await authService.ForgotPasswordAsync(request, ct));
+    }
+
+    [HttpPost("reset-password")]
+    [AllowAnonymous]
+    [EnableRateLimiting("auth")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> ResetPassword(ResetPasswordRequest request, CancellationToken ct)
+    {
+        await resetPasswordValidator.ValidateAndThrowAppAsync(request, ct);
+        await authService.ResetPasswordAsync(request, GetClientIp(), GetUserAgent(), ct);
+        return NoContent();
     }
 
     [HttpPost("refresh")]

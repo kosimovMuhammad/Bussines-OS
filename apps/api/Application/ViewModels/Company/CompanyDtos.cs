@@ -47,3 +47,15 @@ public class TransferOwnershipRequestValidator : AbstractValidator<TransferOwner
         RuleFor(x => x.CurrentPassword).NotEmpty();
     }
 }
+
+// Deleting the company is permanent: the owner proves it twice - their password and the company name typed out.
+public record DeleteCompanyRequest(string CurrentPassword, string CompanyName);
+
+public class DeleteCompanyRequestValidator : AbstractValidator<DeleteCompanyRequest>
+{
+    public DeleteCompanyRequestValidator()
+    {
+        RuleFor(x => x.CurrentPassword).NotEmpty();
+        RuleFor(x => x.CompanyName).NotEmpty();
+    }
+}

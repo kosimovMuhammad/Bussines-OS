@@ -348,6 +348,69 @@ public class AuthServiceTests
         Assert.Null(pending.EmailVerificationCodeHash);
     }
 
+    // ---------- Forgot / reset password ----------
+
+    [Fact]
+    public async Task ForgotPassword_OnlyActiveGetCode_AllGetSameResponse()
+    {
+        using var s = Create();
+        var active = await AddUserAsync(s, UserStatus.Active, "act@acme.tj");
+        var pending = await AddUserAsync(s, UserStatus.PendingVerification, "pend@acme.tj");
+
+        var r1 = await s.Service.ForgotPasswordAsync(new ForgotPasswordRequest(active.Email));
+        var r2 = await s.Service.ForgotPasswordAsync(new ForgotPasswordRequest(pending.Email));
+        var r3 = await s.Service.ForgotPasswordAsync(new ForgotPasswordRequest("ghost@x.tj"));
+
+        Assert.Equal(r1, r2 with { Email = r1.Email });
+        Assert.Equal(r1, r3 with { Email = r1.Email });
+        Assert.NotNull(active.EmailVerificationCodeHash);
+        Assert.Null(pending.EmailVerificationCodeHash);
+    }
+
+    [Fact]
+    public async Task ResetPassword_RightCode_SetsPasswordAndRevokesSessions()
+    {
+        using var s = Create();
+        var user = await AddUserAsync(s);
+        var login = await s.Service.LoginAsync(new LoginRequest(user.Email, Password), null, null);
+        user.EmailVerificationCodeHash = await s.Hasher.HashAsync("123456");
+        user.EmailVerificationCodeExpiresAt = DateTime.UtcNow.AddMinutes(10);
+        await s.Db.Context.SaveChangesAsync();
+
+        await s.Service.ResetPasswordAsync(new ResetPasswordRequest(user.Email, "123456", "new-password-1"));
+
+        Assert.True(await s.Hasher.VerifyAsync(user.PasswordHash!, "new-password-1"));
+        Assert.Null(user.EmailVerificationCodeHash);
+        Assert.All(await s.Db.Context.RefreshTokens.Where(r => r.UserId == user.Id).ToListAsync(), r => Assert.True(r.Revoked));
+        await Assert.ThrowsAsync<UnauthorizedAppException>(() => s.Service.RefreshAsync(login.RefreshToken));
+        // the code is single-use
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            s.Service.ResetPasswordAsync(new ResetPasswordRequest(user.Email, "123456", "other-password")));
+    }
+
+    [Fact]
+    public async Task ResetPassword_WrongOrExpiredCode_KeepsPasswordAndLocksAfterMaxAttempts()
+    {
+        using var s = Create();
+        var user = await AddUserAsync(s);
+        user.EmailVerificationCodeHash = await s.Hasher.HashAsync("123456");
+        user.EmailVerificationCodeExpiresAt = DateTime.UtcNow.AddMinutes(10);
+        await s.Db.Context.SaveChangesAsync();
+        var oldHash = user.PasswordHash;
+
+        for (var i = 0; i < InviteCodes.MaxAttempts; i++)
+        {
+            await Assert.ThrowsAsync<BadRequestException>(() =>
+                s.Service.ResetPasswordAsync(new ResetPasswordRequest(user.Email, "000000", "new-password-1")));
+        }
+
+        Assert.Null(user.EmailVerificationCodeHash);
+        Assert.Equal(oldHash, user.PasswordHash);
+        // after the lock even the right code no longer works
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            s.Service.ResetPasswordAsync(new ResetPasswordRequest(user.Email, "123456", "new-password-1")));
+    }
+
     // ---------- Refresh ----------
 
     [Fact]

@@ -28,6 +28,7 @@ public class CompanyController(
     IValidator<UpdateCompanyRequest> updateCompanyValidator,
     IValidator<UpdatePlanRequest> updatePlanValidator,
     IValidator<TransferOwnershipRequest> transferOwnershipValidator,
+    IValidator<DeleteCompanyRequest> deleteCompanyValidator,
     IValidator<ChangePlanRequest> changePlanValidator) : ControllerBase
 {
     [HttpGet]
@@ -121,6 +122,17 @@ public class CompanyController(
     {
         await transferOwnershipValidator.ValidateAndThrowAppAsync(request, ct);
         await companyService.TransferOwnershipAsync(currentUser.CompanyId!, currentUser.UserId!, request, ct);
+        return NoContent();
+    }
+
+    // POST, not DELETE: the request carries a body (password + typed name), which some proxies drop on DELETE.
+    [HttpPost("delete")]
+    [Authorize]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> Delete(DeleteCompanyRequest request, CancellationToken ct)
+    {
+        await deleteCompanyValidator.ValidateAndThrowAppAsync(request, ct);
+        await companyService.DeleteAsync(currentUser.CompanyId!, currentUser.UserId!, request, ct);
         return NoContent();
     }
 }

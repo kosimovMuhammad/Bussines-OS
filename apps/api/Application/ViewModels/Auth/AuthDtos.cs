@@ -18,6 +18,11 @@ public record ResendVerificationRequest(string Email);
 
 public record ResendInviteCodeRequest(string Email);
 
+// Forgot password: a 6-digit code goes to the email, then the code + a new password set it.
+public record ForgotPasswordRequest(string Email);
+
+public record ResetPasswordRequest(string Email, string Code, string NewPassword);
+
 public record RegistrationPendingDto(string Email, bool RequiresVerification);
 
 public record AuthTokens(string AccessToken, string RefreshToken, UserDto User);
@@ -79,5 +84,23 @@ public class ResendInviteCodeRequestValidator : AbstractValidator<ResendInviteCo
     public ResendInviteCodeRequestValidator()
     {
         RuleFor(x => x.Email).NotEmpty().EmailAddress();
+    }
+}
+
+public class ForgotPasswordRequestValidator : AbstractValidator<ForgotPasswordRequest>
+{
+    public ForgotPasswordRequestValidator()
+    {
+        RuleFor(x => x.Email).NotEmpty().EmailAddress();
+    }
+}
+
+public class ResetPasswordRequestValidator : AbstractValidator<ResetPasswordRequest>
+{
+    public ResetPasswordRequestValidator()
+    {
+        RuleFor(x => x.Email).NotEmpty().EmailAddress();
+        RuleFor(x => x.Code).NotEmpty().Length(6);
+        RuleFor(x => x.NewPassword).NotEmpty().MinimumLength(8);
     }
 }

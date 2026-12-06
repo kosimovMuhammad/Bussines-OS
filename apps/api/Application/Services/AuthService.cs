@@ -275,6 +275,71 @@ public class AuthService(
         return new RegistrationPendingDto(user.Email, true);
     }
 
+    // Forgot password: same response whether or not the account exists, so the form cannot be used
+    // to find out who is registered. Only active accounts get a code (invited ones use their invite).
+    public async Task<RegistrationPendingDto> ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken cancellationToken = default)
+    {
+        var user = await db.Users.SingleOrDefaultAsync(u => u.Email == request.Email, cancellationToken);
+        if (user is null || user.Status != UserStatus.Active)
+        {
+            return new RegistrationPendingDto(request.Email, true);
+        }
+
+        var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
+        user.EmailVerificationCodeHash = await passwordHasher.HashAsync(code);
+        user.EmailVerificationCodeExpiresAt = DateTime.UtcNow.Add(VerificationCodeLifetime);
+        user.InviteCodeFailedAttempts = 0;
+        await db.SaveChangesAsync(cancellationToken);
+
+        var email = user.Email;
+        var name = user.Name;
+        await backgroundQueue.QueueAsync(async (sp, ct) =>
+        {
+            var mail = sp.GetRequiredService<IMailService>();
+            await mail.SendVerificationCodeEmailAsync(email, name, code, ct);
+        });
+        return new RegistrationPendingDto(request.Email, true);
+    }
+
+    // Sets a new password with the mailed code and signs out every existing session of the account.
+    public async Task ResetPasswordAsync(ResetPasswordRequest request, string? ipAddress = null, string? userAgent = null, CancellationToken cancellationToken = default)
+    {
+        var user = await db.Users.SingleOrDefaultAsync(u => u.Email == request.Email, cancellationToken);
+        if (user is null || user.Status != UserStatus.Active || user.EmailVerificationCodeHash is null
+            || user.EmailVerificationCodeExpiresAt is null || user.EmailVerificationCodeExpiresAt < DateTime.UtcNow)
+        {
+            throw new BadRequestException("Invalid or expired code");
+        }
+
+        if (!await passwordHasher.VerifyAsync(user.EmailVerificationCodeHash, request.Code))
+        {
+            user.InviteCodeFailedAttempts++;
+            if (user.InviteCodeFailedAttempts >= InviteCodes.MaxAttempts)
+            {
+                user.EmailVerificationCodeHash = null;
+                user.EmailVerificationCodeExpiresAt = null;
+                auditLog.Log(user.CompanyId, user.Id, "security.reset_code_locked", "User", user.Id, ipAddress: ipAddress, userAgent: userAgent);
+            }
+
+            await db.SaveChangesAsync(cancellationToken);
+            throw new BadRequestException("Invalid or expired code");
+        }
+
+        user.PasswordHash = await passwordHasher.HashAsync(request.NewPassword);
+        user.EmailVerificationCodeHash = null;
+        user.EmailVerificationCodeExpiresAt = null;
+        user.InviteCodeFailedAttempts = 0;
+
+        var sessions = await db.RefreshTokens.Where(rt => rt.UserId == user.Id && !rt.Revoked).ToListAsync(cancellationToken);
+        foreach (var session in sessions)
+        {
+            session.Revoked = true;
+        }
+
+        auditLog.Log(user.CompanyId, user.Id, "security.password_reset", "User", user.Id, ipAddress: ipAddress, userAgent: userAgent);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task<AuthTokens> RefreshAsync(string rawRefreshToken, string? ipAddress = null, string? userAgent = null, CancellationToken cancellationToken = default)
     {
         var payload = tokenService.ValidateRefreshToken(rawRefreshToken);

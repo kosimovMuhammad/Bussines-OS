@@ -15,7 +15,7 @@ public class TransferOwnershipTests
     {
         var db = new TestDb();
         var hasher = new FakePasswordHasher();
-        var service = new CompanyService(db.Context, new AuditLogService(db.Context), hasher);
+        var service = new CompanyService(db.Context, new AuditLogService(db.Context), hasher, new FakeCompanyDataPurger());
 
         var company = new Company { Name = "Acme" };
         var owner = new User { CompanyId = company.Id, Name = "Owner", Email = "owner@acme.tj", Role = Role.Owner, PasswordHash = await hasher.HashAsync(Password) };
@@ -64,7 +64,7 @@ public class TransferOwnershipTests
     {
         var db = new TestDb();
         var hasher = new FakePasswordHasher();
-        var service = new CompanyService(db.Context, new AuditLogService(db.Context), hasher);
+        var service = new CompanyService(db.Context, new AuditLogService(db.Context), hasher, new FakeCompanyDataPurger());
 
         var company = new Company { Name = "Acme" };
         var admin = new User { CompanyId = company.Id, Name = "Admin", Email = "admin@acme.tj", Role = Role.Admin, PasswordHash = await hasher.HashAsync(Password) };
@@ -100,5 +100,28 @@ public class TransferOwnershipTests
 
         await Assert.ThrowsAsync<ConflictException>(() =>
             service.TransferOwnershipAsync(company.Id, owner.Id, new TransferOwnershipRequest(owner.Id, Password)));
+    }
+
+    [Fact]
+    public async Task DeleteCompany_OwnerWithPasswordAndName_Purges()
+    {
+        var db = new TestDb();
+        var hasher = new FakePasswordHasher();
+        var purger = new FakeCompanyDataPurger();
+        var service = new CompanyService(db.Context, new AuditLogService(db.Context), hasher, purger);
+        var company = new Company { Name = "Acme" };
+        var owner = new User { CompanyId = company.Id, Name = "Owner", Email = "o@acme.tj", Role = Role.Owner, PasswordHash = await hasher.HashAsync(Password) };
+        var admin = new User { CompanyId = company.Id, Name = "Admin", Email = "a@acme.tj", Role = Role.Admin, PasswordHash = await hasher.HashAsync(Password) };
+        db.Context.Companies.Add(company);
+        db.Context.Users.AddRange(owner, admin);
+        await db.Context.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<ForbiddenException>(() => service.DeleteAsync(company.Id, admin.Id, new DeleteCompanyRequest(Password, "Acme")));
+        await Assert.ThrowsAsync<BadRequestException>(() => service.DeleteAsync(company.Id, owner.Id, new DeleteCompanyRequest("wrong", "Acme")));
+        await Assert.ThrowsAsync<BadRequestException>(() => service.DeleteAsync(company.Id, owner.Id, new DeleteCompanyRequest(Password, "acme")));
+        Assert.Empty(purger.Purged);
+
+        await service.DeleteAsync(company.Id, owner.Id, new DeleteCompanyRequest(Password, " Acme "));
+        Assert.Equal([company.Id], purger.Purged);
     }
 }

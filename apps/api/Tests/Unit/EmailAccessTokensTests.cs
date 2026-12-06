@@ -101,7 +101,7 @@ public class EmailAccessTokensTests
         using var f = new Fixture(DateTime.UtcNow.AddDays(-11));
         f.Inbox.RefreshFails = new ExternalServiceException("Google rejected the refresh token") { ProviderStatusCode = 401 };
         await Assert.ThrowsAsync<ProviderUnauthorizedException>(() => f.Tokens.GetAsync(f.Gmail));
-        var company = new CompanyService(f.Db.Context, new AuditLogService(f.Db.Context), new FakePasswordHasher());
+        var company = new CompanyService(f.Db.Context, new AuditLogService(f.Db.Context), new FakePasswordHasher(), new FakeCompanyDataPurger());
 
         var status = (await company.GetIntegrationsAsync(f.Gmail.CompanyId)).Gmail;
 

@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace BusinessOS.Application.Services;
 
-public class CompanyService(IAppDbContext db, IAuditLogService auditLog, IPasswordHasher passwordHasher) : ICompanyService
+public class CompanyService(IAppDbContext db, IAuditLogService auditLog, IPasswordHasher passwordHasher, ICompanyDataPurger dataPurger) : ICompanyService
 {
     public async Task<CompanyDto> GetAsync(string companyId, CancellationToken cancellationToken = default) =>
         ToDto(await FindAsync(companyId, cancellationToken));
@@ -72,6 +72,33 @@ public class CompanyService(IAppDbContext db, IAuditLogService auditLog, IPasswo
             new { previousOwnerId = actor.Id, newOwnerId = newOwner.Id, severity = "high" });
 
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    // Permanent: every user, contact, deal, file record etc. of the company goes with it. Only the owner,
+    // with their password and the exact company name, can do it.
+    public async Task DeleteAsync(string companyId, string actorUserId, DeleteCompanyRequest request, CancellationToken cancellationToken = default)
+    {
+        var actor = await db.Users.SingleOrDefaultAsync(u => u.Id == actorUserId && u.CompanyId == companyId, cancellationToken)
+            ?? throw new NotFoundException("User not found");
+
+        if (actor.Role != Role.Owner)
+        {
+            throw new ForbiddenException("Only the owner can delete the company");
+        }
+
+        // 400, not 401: a wrong password here is a form error, not an expired session.
+        if (actor.PasswordHash is null || !await passwordHasher.VerifyAsync(actor.PasswordHash, request.CurrentPassword))
+        {
+            throw new BadRequestException("Current password is incorrect");
+        }
+
+        var company = await FindAsync(companyId, cancellationToken);
+        if (!string.Equals(company.Name.Trim(), request.CompanyName.Trim(), StringComparison.Ordinal))
+        {
+            throw new BadRequestException("Company name does not match");
+        }
+
+        await dataPurger.PurgeAsync(companyId, cancellationToken);
     }
 
     public async Task<IntegrationsStatusDto> GetIntegrationsAsync(string companyId, CancellationToken cancellationToken = default)

@@ -63,6 +63,7 @@ public static class DependencyInjection
 
         services.AddSingleton<IUniqueViolationDetector, NpgsqlUniqueViolationDetector>();
         services.AddSingleton<IPasswordHasher, Argon2PasswordHasher>();
+        services.AddScoped<ICompanyDataPurger, BusinessOS.Infrastructure.Data.PostgresCompanyDataPurger>();
         services.AddSingleton<ITokenService, JwtTokenService>();
         services.AddSingleton<IMailService, SmtpMailService>();
         // Development-only fallback so local dev works with zero external dependencies (no AWS

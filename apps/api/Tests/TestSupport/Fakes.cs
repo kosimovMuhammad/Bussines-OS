@@ -25,6 +25,17 @@ public class FakePasswordHasher : IPasswordHasher
     public Task<bool> VerifyAsync(string hash, string password) => Task.FromResult(hash == $"hashed:{password}");
 }
 
+public class FakeCompanyDataPurger : ICompanyDataPurger
+{
+    public List<string> Purged { get; } = [];
+
+    public Task PurgeAsync(string companyId, CancellationToken cancellationToken = default)
+    {
+        Purged.Add(companyId);
+        return Task.CompletedTask;
+    }
+}
+
 public class FakeFileStorageService : IFileStorageService
 {
     public string BuildKey(string companyId, string filename) => $"{companyId}/{filename}";

@@ -113,7 +113,9 @@ public class UsersService(
 
         if (!await passwordHasher.VerifyAsync(user.PasswordHash, request.CurrentPassword))
         {
-            throw new UnauthorizedAppException("Current password is incorrect");
+            // 400, not 401: the session is fine, only the form value is wrong (a 401 would make the
+            // client try a token refresh first).
+            throw new BadRequestException("Current password is incorrect");
         }
 
         user.PasswordHash = await passwordHasher.HashAsync(request.NewPassword);
