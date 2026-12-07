@@ -234,42 +234,15 @@ public class InstagramApiClient(IHttpClientFactory httpClientFactory, IConfigura
         }
     }
 
-    public async Task<string?> SendMessageAsync(string accessToken, string igUserId, string recipientIgsid, string text, CancellationToken cancellationToken = default)
-    {
-        var client = CreateClient();
-
-        var query = HttpUtility.ParseQueryString(string.Empty);
-        query["access_token"] = accessToken;
-
-        var payload = new
+    public async Task<string?> SendMessageAsync(string accessToken, string igUserId, string recipientIgsid, string text, CancellationToken cancellationToken = default) =>
+        ParseMessageId(await SendWithHumanAgentFallbackAsync(accessToken, igUserId, new
         {
             recipient = new { id = recipientIgsid },
             message = new { text },
-        };
-
-        HttpResponseMessage response;
-        string body;
-        try
-        {
-            response = await client.PostAsJsonAsync($"{BaseUrl}/{ApiVersion}/{igUserId}/messages?{query}", payload, cancellationToken);
-            body = await response.Content.ReadAsStringAsync(cancellationToken);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException && !cancellationToken.IsCancellationRequested)
-        {
-            logger.LogWarning(ex, "Instagram API request 'SendMessage' failed to complete");
-            throw new ExternalServiceException("Instagram API request timed out or is unreachable") { IsTimeout = true };
-        }
-
-        if (!response.IsSuccessStatusCode)
-        {
-            ThrowForError(body, response.StatusCode, "SendMessage", response.Headers.RetryAfter?.Delta);
-        }
-
-        return ParseMessageId(body);
-    }
+        }, "SendMessage", cancellationToken));
 
     public async Task<string?> SendReplyAsync(string accessToken, string igUserId, string recipientIgsid, string text, string replyToMid, CancellationToken cancellationToken = default) =>
-        ParseMessageId(await PostMessagesAsync(accessToken, igUserId, new
+        ParseMessageId(await SendWithHumanAgentFallbackAsync(accessToken, igUserId, new
         {
             recipient = new { id = recipientIgsid },
             message = new { text },
@@ -286,7 +259,36 @@ public class InstagramApiClient(IHttpClientFactory httpClientFactory, IConfigura
         object payload = replyToMid is null
             ? new { recipient = new { id = recipientIgsid }, message }
             : new { recipient = new { id = recipientIgsid }, message, reply_to = new { mid = replyToMid } };
-        return ParseMessageId(await PostMessagesAsync(accessToken, igUserId, payload, "SendAttachment", cancellationToken));
+        return ParseMessageId(await SendWithHumanAgentFallbackAsync(accessToken, igUserId, payload, "SendAttachment", cancellationToken));
+    }
+
+    // Meta allows a business to message a customer only within 24 hours of the customer's last message.
+    // A message a person (not a bot) types may use the HUMAN_AGENT tag, which stretches that to 7 days.
+    // Everything sent from the inbox is typed by a person, so when Meta answers "outside the window" the
+    // send is retried once with the tag. The first attempt was rejected, so nothing is sent twice.
+    // The tag needs the "Human Agent" permission on the Meta app; without it the retry fails too and
+    // the original outside-window error is returned.
+    private async Task<string> SendWithHumanAgentFallbackAsync(string accessToken, string igUserId, object payload, string method, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await PostMessagesAsync(accessToken, igUserId, payload, method, cancellationToken);
+        }
+        catch (ExternalServiceException ex) when (BusinessOS.Application.Services.ProviderErrors.IsOutsideWindow(ex))
+        {
+            var tagged = JsonSerializer.SerializeToNode(payload)!.AsObject();
+            tagged["messaging_type"] = "MESSAGE_TAG";
+            tagged["tag"] = "HUMAN_AGENT";
+            try
+            {
+                return await PostMessagesAsync(accessToken, igUserId, tagged, $"{method}+HumanAgent", cancellationToken);
+            }
+            catch (ExternalServiceException)
+            {
+                System.Runtime.ExceptionServices.ExceptionDispatchInfo.Throw(ex);
+                throw;
+            }
+        }
     }
 
     public async Task ReactAsync(string accessToken, string igUserId, string recipientIgsid, string messageId, string? emoji, CancellationToken cancellationToken = default)
