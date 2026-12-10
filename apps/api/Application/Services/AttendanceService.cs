@@ -12,7 +12,7 @@ namespace BusinessOS.Application.Services;
 /// Work-day check-in / check-out ("start the working day"), breaks, lateness against the company schedule,
 /// and the team attendance report. All calendar days are local to the company time zone.
 /// </summary>
-public class AttendanceService(IAppDbContext db, TimeProvider clock)
+public class AttendanceService(IAppDbContext db, TimeProvider clock, IUniqueViolationDetector? uniqueViolations = null)
 {
     private static readonly Role[] TeamViewers = [Role.Owner, Role.Admin, Role.Manager];
 
@@ -110,7 +110,15 @@ public class AttendanceService(IAppDbContext db, TimeProvider clock)
             db.WorkDays.Add(day);
         }
 
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException ex) when (uniqueViolations?.IsUniqueViolation(ex) == true)
+        {
+            // A double tap sent two "start" requests at once; the other one already opened today.
+            throw new CodedAppException("workday_already_started", "The working day has already started", 409);
+        }
         return await GetMineAsync(companyId, userId, ct);
     }
 

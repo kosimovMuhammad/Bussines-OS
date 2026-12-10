@@ -230,11 +230,11 @@ if (app.Configuration.GetValue<bool>("APPLY_MIGRATIONS_ON_STARTUP"))
     {
         app.Logger.LogInformation("APPLY_MIGRATIONS_ON_STARTUP: using database schema {Schema}", dbSchema);
         // dbSchema is validated to [a-z0-9_], so it is safe inside a quoted identifier
-#pragma warning disable EF1002
+#pragma warning disable EF1002, EF1003
         await Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.ExecuteSqlRawAsync(migrationDb.Database,
             $"CREATE SCHEMA IF NOT EXISTS \"{dbSchema}\"; " +
             $"CREATE TABLE IF NOT EXISTS \"{dbSchema}\".\"__EFMigrationsHistory\" (\"MigrationId\" character varying(150) NOT NULL, \"ProductVersion\" character varying(32) NOT NULL, CONSTRAINT \"PK___EFMigrationsHistory\" PRIMARY KEY (\"MigrationId\"));");
-#pragma warning restore EF1002
+#pragma warning restore EF1002, EF1003
         // opened through EF so the connection interceptors run, exactly as for the migrations below
         await migrationDb.Database.OpenConnectionAsync();
         await using (var probe = migrationDb.Database.GetDbConnection().CreateCommand())
